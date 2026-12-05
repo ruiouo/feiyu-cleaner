@@ -4,6 +4,10 @@ English version. See [中文](CHANGELOG-zh.md).
 
 This software is developed and maintained independently; earlier release history is no longer listed.
 
+## v2.43.1
+
+- The Alipay code was cropped slightly off-axis and came out looking squashed; both codes are now properly square.
+
 ## v2.43.0
 
 - The tip window's dark background is a shade lighter instead of a slab of iron, and the QR code now sits on a soft rounded mat rather than a glaring white square on a dark field.
