@@ -1,0 +1,964 @@
+// ============================================================================
+// MFT 核心 — $MFT 顺序读取与记录解析（垃圾清理 / 磁盘变化 / 大目录 / 大文件共用）
+// ============================================================================
+
+#![cfg(target_os = "windows")]
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::os::windows::fs::{FileExt, OpenOptionsExt};
+use std::sync::mpsc;
+use std::time::Instant;
+
+use winapi::shared::minwindef::{BOOL, DWORD, LPVOID};
+use winapi::shared::ntdef::HANDLE;
+use winapi::um::handleapi::CloseHandle;
+use winapi::um::processthreadsapi::{GetCurrentProcess, OpenProcessToken};
+use winapi::um::securitybaseapi::GetTokenInformation;
+use winapi::um::winnt::{
+    TokenElevation, FILE_SHARE_READ, FILE_SHARE_WRITE, TOKEN_ELEVATION, TOKEN_QUERY,
+};
+
+extern "system" {
+    fn GetVolumeInformationW(
+        lpRootPathName: *const u16,
+        lpVolumeNameBuffer: *mut u16,
+        nVolumeNameSize: DWORD,
+        lpVolumeSerialNumber: *mut DWORD,
+        lpMaximumComponentLength: *mut DWORD,
+        lpFileSystemFlags: *mut DWORD,
+        lpFileSystemNameBuffer: *mut u16,
+        nFileSystemNameSize: DWORD,
+    ) -> BOOL;
+}
+
+const MFT_METADATA_MAX: u64 = 25;
+/// NTFS 里根目录固定是 5 号记录。
+///
+/// 它小于 `MFT_METADATA_MAX`，原先被当成「系统元数据」一起跳过。但上层要靠这条
+/// 记录判断「谁在盘符根下面」：少了它，`C:\Users` 会被当成盘符根、路径少一级、
+/// 首段永远读不到 users / windows / program files，分类全退化成「其他」，
+/// Windows 那一整块单元也永远聚不出来。所以它必须单独留下。
+const MFT_ROOT_RECORD_ID: u64 = 5;
+const MFT_READ_CHUNK: usize = 16 * 1024 * 1024;
+/// 读盘与解析流水线里最多同时存在几块缓冲（16MB × 3 = 48MB）。
+///
+/// 盘缓存命中时读比解析快得多，不封顶就会一直新分配，一张大 `$MFT` 能吃光内存。
+const MAX_PIPELINE_BUFFERS: usize = 3;
+
+/// 每读取这么多条记录上报一次进度（不是每解析这么多条）。
+///
+/// 【为什么按字节估条数，而不是等解析线程报真实条数】
+/// 进度必须从读线程发出，原因见 read_and_parse_pipelined 里那段注释 ——
+/// 从解析线程发会让主线程和扫描线程互等，扫描直接卡死。
+/// 读线程只知道「发出去多少字节」，除以记录大小就是条数，用于进度显示足够了。
+const PROGRESS_RECORD_STEP: u64 = 100_000;
+
+/// 扫描被用户取消时返回的固定文案，命令层靠它区分「取消」和「真失败」。
+const CANCELLED_MESSAGE: &str = "扫描已取消";
+/// 顺序扫描标志：告诉系统这批读取是连续向前的，让它提前预读后续数据。
+///
+/// 不加这个标志时，每次 seek_read 都要等上一块读完才发下一个请求，
+/// I/O 队列深度只有 1，多盘冷读会慢一倍以上（实测四个盘 5.78GB 从 35 秒降到正常水平）。
+const FILE_FLAG_SEQUENTIAL_SCAN: u32 = 0x0800_0000;
+const WINDOWS_TO_UNIX_SECONDS: i64 = 11_644_473_600;
+const FILE_RECORD_FLAG_IN_USE: u16 = 0x0001;
+const FILE_RECORD_FLAG_DIRECTORY: u16 = 0x0002;
+/// `$FILE_NAME` 的命名空间标记，2 表示 DOS 8.3 短名 —— 优先取长名。
+const FILE_NAME_NAMESPACE_DOS: u8 = 2;
+/// 重解析点（junction / 符号链接）在 `$STANDARD_INFORMATION` 里的属性位。
+const FILE_ATTRIBUTE_REPARSE_POINT_BIT: u32 = 0x0000_0400;
+
+/// 一条 `$MFT` 记录里能一次拿到的全部信息。
+///
+/// 名字来自 `$FILE_NAME` 属性，大小来自 `$DATA` 属性，两者在同一条记录里，
+/// 所以顺序读一遍就能同时得到 —— 不必再走一次 USN 枚举（那是内核遍历整张 MFT，
+/// 实测比用户态顺序读慢 6 倍）。
+#[derive(Clone)]
+pub struct MftRecordInfo {
+    pub mft_id: u64,
+    pub parent_id: u64,
+    pub name: String,
+    pub is_dir: bool,
+    /// 目录恒为 0。
+    pub size: u64,
+    pub modified: i64,
+    /// 这条记录是重解析点（junction / 符号链接）。
+    ///
+    /// 以前这类记录直接整条丢弃，理由是「链接不是本地真实文件」。但在深度清理里，
+    /// 用户最想知道的恰恰是「我的文档/图片去哪了」—— 腾讯电脑管家、360 搬家都靠
+    /// 联接把整个聊天记录目录挪到别的盘，丢弃记录就等于那十几 GB 凭空消失，
+    /// 列表里既看不到内容也看不到解释。所以现在保留记录并标记，交由上层决定怎么展示。
+    pub is_reparse: bool,
+}
+
+/// 一次全量读取的统计。
+///
+/// `io_ms` 和 `parse_ms` 是分开计的：只有拆开才知道慢在磁盘还是 CPU，
+/// 之前只看总耗时，改了两轮都是盲改。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MftReadStats {
+    /// `$MFT` 的 data run 个数
+    pub fragments: usize,
+    /// 等待磁盘返回数据的时间
+    pub io_ms: u64,
+    /// 解析记录（fixup + 属性）的时间
+    pub parse_ms: u64,
+}
+
+#[derive(Clone)]
+struct DataRun {
+    start_lcn: i64,
+    cluster_count: u64,
+}
+
+/// 一次 `$MFT` 读取任务：从卷内 `offset` 读 `len` 字节，这批记录从 `base_record_id` 开始编号。
+///
+/// 单独抽出来是为了让读线程只认「偏移 + 长度」，不必关心 data run 的划分。
+struct MftReadChunk {
+    offset: u64,
+    len: usize,
+    base_record_id: u64,
+}
+
+/// 把 `$MFT` 的 data run 切成固定大小的读取任务。
+///
+/// 记录号是**跨段连续**的逻辑编号，所以每段的起点接着上一段的记录数往下数；
+/// 段内按 `MFT_READ_CHUNK` 切块，块尾向下对齐到整条记录 —— 半条记录没法解析。
+fn plan_read_chunks(
+    runs: &[DataRun],
+    cluster_size: u64,
+    file_record_size: usize,
+) -> Result<Vec<MftReadChunk>, String> {
+    let record_size = file_record_size as u64;
+    if record_size == 0 {
+        return Err("$MFT 记录大小非法".to_string());
+    }
+
+    let mut chunks = Vec::new();
+    let mut logical_record_id = 0u64;
+
+    for run in runs {
+        let run_start = (run.start_lcn as u64)
+            .checked_mul(cluster_size)
+            .ok_or_else(|| "$MFT data run 起始位置溢出".to_string())?;
+        let run_bytes = run
+            .cluster_count
+            .checked_mul(cluster_size)
+            .ok_or_else(|| "$MFT data run 大小溢出".to_string())?;
+
+        let mut read_in_run = 0u64;
+        while read_in_run < run_bytes {
+            let remaining = (run_bytes - read_in_run) as usize;
+            let read_len = remaining.min(MFT_READ_CHUNK);
+            // 半条记录没法解析，块尾向下对齐到整条记录
+            let aligned_len = read_len - read_len % file_record_size;
+            if aligned_len == 0 {
+                break;
+            }
+            chunks.push(MftReadChunk {
+                offset: run_start + read_in_run,
+                len: aligned_len,
+                base_record_id: logical_record_id + read_in_run / record_size,
+            });
+            read_in_run += aligned_len as u64;
+        }
+
+        logical_record_id += run_bytes / record_size;
+    }
+
+    Ok(chunks)
+}
+
+pub struct NtfsFileMetadataReader {
+    volume: fs::File,
+    bytes_per_sector: usize,
+    cluster_size: u64,
+    file_record_size: usize,
+    mft_runs: Vec<DataRun>,
+}
+
+/// 只为 `target_ids` 里的记录重建完整路径（含祖先目录）。
+///
+/// 调用方通常是「大文件 / AI 模型候选」这种**少量**目标：全盘 120 万条记录里
+/// 只给几十上百个建路径，避免上百万次字符串分配。
+pub fn rebuild_paths_for_records(
+    records: &[MftRecordInfo],
+    drive_letter: char,
+    target_ids: &HashSet<u64>,
+) -> HashMap<u64, String> {
+    let mut record_by_id: HashMap<u64, &MftRecordInfo> = HashMap::with_capacity(records.len());
+    for record in records {
+        record_by_id.insert(record.mft_id, record);
+    }
+
+    let mut paths = HashMap::with_capacity(target_ids.len() + 1);
+    let root_path = format!("{}:\\", drive_letter);
+    paths.insert(5, root_path);
+
+    for target_id in target_ids {
+        let mut visiting = HashSet::new();
+        // 只为候选路径做懒解析，避免全盘文件都分配完整路径字符串。
+        let _ = resolve_path(*target_id, &record_by_id, &mut paths, &mut visiting);
+    }
+
+    paths
+}
+
+fn resolve_path(
+    mft_id: u64,
+    record_by_id: &HashMap<u64, &MftRecordInfo>,
+    paths: &mut HashMap<u64, String>,
+    visiting: &mut HashSet<u64>,
+) -> Option<()> {
+    if paths.contains_key(&mft_id) {
+        // 命中缓存时不再克隆完整路径，候选文件共享同一条已构建的父路径。
+        return Some(());
+    }
+    if !visiting.insert(mft_id) {
+        return None;
+    }
+
+    let record = record_by_id.get(&mft_id)?;
+    resolve_path(record.parent_id, record_by_id, paths, visiting)?;
+    let parent_path = paths.get(&record.parent_id)?.clone();
+    let name = &record.name;
+    let mut full_path = String::with_capacity(parent_path.len() + 1 + name.len());
+    full_path.push_str(&parent_path);
+    if !parent_path.ends_with('\\') {
+        full_path.push('\\');
+    }
+    full_path.push_str(name);
+    paths.insert(mft_id, full_path);
+    visiting.remove(&mft_id);
+    Some(())
+}
+
+pub fn is_elevated() -> bool {
+    let mut t: HANDLE = std::ptr::null_mut();
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut t) } == 0 {
+        return false;
+    }
+    let mut e = TOKEN_ELEVATION { TokenIsElevated: 0 };
+    let mut s: DWORD = 0;
+    let ok = unsafe {
+        GetTokenInformation(
+            t,
+            TokenElevation,
+            &mut e as *mut _ as LPVOID,
+            std::mem::size_of::<TOKEN_ELEVATION>() as DWORD,
+            &mut s,
+        )
+    };
+    unsafe { CloseHandle(t) };
+    ok != 0 && e.TokenIsElevated != 0
+}
+
+pub fn is_ntfs(drive_letter: char) -> bool {
+    let r = format!("{}:\\", drive_letter);
+    let w: Vec<u16> = r.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut fs: [u16; 16] = [0; 16];
+    if unsafe {
+        GetVolumeInformationW(
+            w.as_ptr(),
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            fs.as_mut_ptr(),
+            fs.len() as DWORD,
+        )
+    } == 0
+    {
+        return false;
+    }
+    String::from_utf16_lossy(&fs)
+        .trim_end_matches('\0')
+        .eq_ignore_ascii_case("NTFS")
+}
+
+impl NtfsFileMetadataReader {
+    pub fn open(drive_letter: char) -> Result<Self, String> {
+        let volume_path = format!("\\\\.\\{}:", drive_letter);
+        let volume = fs::OpenOptions::new()
+            .read(true)
+            .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE) as u32)
+            // $MFT 是按 run 顺序整段读的，交给系统预读能把磁盘的并发能力用起来
+            .custom_flags(FILE_FLAG_SEQUENTIAL_SCAN)
+            .open(&volume_path)
+            .map_err(|error| format!("打开 NTFS 卷失败: {}", error))?;
+
+        let mut boot_sector = [0u8; 512];
+        volume
+            .seek_read(&mut boot_sector, 0)
+            .map_err(|error| format!("读取 NTFS 引导扇区失败: {}", error))?;
+
+        let bytes_per_sector = read_u16(&boot_sector, 11)
+            .ok_or_else(|| "NTFS 引导扇区缺少 bytes_per_sector".to_string())?
+            as usize;
+        let sectors_per_cluster = boot_sector
+            .get(13)
+            .copied()
+            .ok_or_else(|| "NTFS 引导扇区缺少 sectors_per_cluster".to_string())?
+            as usize;
+        let cluster_size = (bytes_per_sector * sectors_per_cluster) as u64;
+        let mft_lcn =
+            read_i64(&boot_sector, 48).ok_or_else(|| "NTFS 引导扇区缺少 MFT LCN".to_string())?;
+        let file_record_size = decode_file_record_size(
+            *boot_sector
+                .get(64)
+                .ok_or_else(|| "NTFS 引导扇区缺少 FILE record 大小".to_string())? as i8,
+            cluster_size,
+        );
+
+        let mut reader = Self {
+            volume,
+            bytes_per_sector,
+            cluster_size,
+            file_record_size,
+            // 先用 boot sector 里的 $MFT 起点读取自身记录，再解析真正 data runs。
+            mft_runs: vec![DataRun {
+                start_lcn: mft_lcn,
+                cluster_count: 24,
+            }],
+        };
+
+        if let Some(runs) = reader.read_mft_data_runs() {
+            reader.mft_runs = runs;
+        }
+
+        Ok(reader)
+    }
+
+    /// 读完整张 `$MFT`，每条有效记录解析出名字、父子关系、大小与修改时间。
+    ///
+    /// 返回记录和统计。**读盘与解析分别计时**：只有拆开才能判断瓶颈在磁盘还是 CPU，
+    /// 否则只能靠猜（前两轮改动就是没拆开，方向都选偏了）。
+    pub fn read_all_records(
+        &self,
+        progress_cb: &(impl Fn(usize) -> bool + Sync),
+    ) -> Result<(Vec<MftRecordInfo>, MftReadStats), String> {
+        let chunks = self.plan_read_chunks()?;
+        // 整张表的记录号约等于「最后一块的起点 + 这一块的记录数」，其中空闲记录约占一半
+        let capacity_hint = chunks
+            .last()
+            .map(|chunk| chunk.base_record_id + chunk.len as u64 / self.file_record_size as u64)
+            .unwrap_or(0) as usize
+            / 2;
+
+        let (io_nanos, parse_nanos, records) =
+            self.read_and_parse_pipelined(&chunks, capacity_hint, progress_cb)?;
+
+        Ok((
+            records,
+            MftReadStats {
+                fragments: self.mft_runs.len(),
+                io_ms: (io_nanos / 1_000_000) as u64,
+                parse_ms: (parse_nanos / 1_000_000) as u64,
+            },
+        ))
+    }
+
+    /// 把整张 `$MFT` 切成固定大小的读取任务。
+    ///
+    /// 先算出任务列表（而不是边读边算），读线程才能只管按任务取数据；
+    /// 记录号也在这里一次算好，避免每块都重复推导段起始位置。
+    fn plan_read_chunks(&self) -> Result<Vec<MftReadChunk>, String> {
+        plan_read_chunks(&self.mft_runs, self.cluster_size, self.file_record_size)
+    }
+
+    /// 读盘和解析分两个线程同时跑：读线程按任务把数据读进缓冲，
+    /// 解析线程解析完把缓冲还回来复用。
+    ///
+    /// 原来是「读一块 → 解析一块」串行，实测读 1.9 秒、解析 0.9 秒，串起来 2.8 秒；
+    /// 这两件事之间没有数据依赖，重叠之后这一段只花读盘那 1.9 秒。
+    /// 缓冲只留两块（16MB × 2），再多只是白占内存。
+    fn read_and_parse_pipelined(
+        &self,
+        chunks: &[MftReadChunk],
+        capacity_hint: usize,
+        progress_cb: &(impl Fn(usize) -> bool + Sync),
+    ) -> Result<(u128, u128, Vec<MftRecordInfo>), String> {
+        let (ready_tx, ready_rx) = mpsc::channel::<(Vec<u8>, &MftReadChunk)>();
+        let (recycle_tx, recycle_rx) = mpsc::channel::<Vec<u8>>();
+
+        std::thread::scope(|scope| {
+            let reader = scope.spawn(move || -> Result<u128, String> {
+                let mut io_nanos = 0u128;
+                // 缓冲上限：盘缓存命中时读得比解析快得多，不限住会一直新分配，
+                // 一张 900MB 的 $MFT 能吃掉整块内存
+                let mut buffers_alive = 0usize;
+                // 已发出去的记录条数（按块累加，不需要等解析线程回报）。
+                // 用它对外报进度，见下面 send 之后的说明。
+                let mut records_sent = 0u64;
+                let mut reported = 0u64;
+
+                for chunk in chunks {
+                    // 解析线程还回来的缓冲直接复用，省下每块 16MB 的新分配
+                    let mut buffer = if buffers_alive >= MAX_PIPELINE_BUFFERS {
+                        // 缓冲都占着说明解析落后了，这里等一下，形成背压
+                        recycle_rx
+                            .recv()
+                            .map_err(|_| "解析线程提前退出".to_string())?
+                    } else {
+                        match recycle_rx.try_recv() {
+                            Ok(buffer) => buffer,
+                            Err(_) => {
+                                buffers_alive += 1;
+                                vec![0u8; chunk.len]
+                            }
+                        }
+                    };
+                    if buffer.len() < chunk.len {
+                        buffer.resize(chunk.len, 0);
+                    }
+
+                    let read_started = Instant::now();
+                    self.volume
+                        .seek_read(&mut buffer[..chunk.len], chunk.offset)
+                        .map_err(|error| format!("读取 $MFT data run 失败: {}", error))?;
+                    io_nanos += read_started.elapsed().as_nanos();
+
+                    // 解析线程已退出（取消）就别再读了
+                    if ready_tx.send((buffer, chunk)).is_err() {
+                        break;
+                    }
+
+                    // 【为什么进度上报放在这里，而不是解析线程里】
+                    // 以前是解析线程每 10 万条调一次 progress_cb，而回调里要
+                    // `window.emit()` 把进度推给界面。emit 是同步的，在非主线程上调它
+                    // 会去等主线程的消息循环；而主线程此时正被 `spawn_blocking`
+                    // 的 await 挂着等扫描结束 —— 两边互相等，整个扫描就卡死在这里：
+                    // CPU 0、磁盘 IO 0、界面停在「正在看…」再也不动。
+                    //
+                    // 读线程这边天然有空档（每块之间在等磁盘），在这里上报不会和
+                    // 主线程争，也不会拖慢解析。条数按「已发出的字节 ÷ 记录大小」估算，
+                    // 进度显示用不着精确到条，误差最多一块的记录数。
+                    records_sent += (chunk.len / self.file_record_size) as u64;
+                    if records_sent - reported >= PROGRESS_RECORD_STEP {
+                        reported = records_sent;
+                        if !progress_cb(records_sent as usize) {
+                            return Err(CANCELLED_MESSAGE.to_string());
+                        }
+                    }
+                }
+                Ok(io_nanos)
+            });
+
+            let parser = scope.spawn(move || -> Result<(Vec<MftRecordInfo>, u128), String> {
+                let mut records: Vec<MftRecordInfo> = Vec::with_capacity(capacity_hint);
+                let mut parse_nanos = 0u128;
+
+                while let Ok((mut buffer, chunk)) = ready_rx.recv() {
+                    let parse_started = Instant::now();
+                    // 直接在读进来的缓冲上做 fixup：原来先把每条记录拷进 scratch 再修，
+                    // 71 万条记录就是 700MB 的无谓拷贝
+                    for (record_index, record) in buffer[..chunk.len]
+                        .chunks_exact_mut(self.file_record_size)
+                        .enumerate()
+                    {
+                        let record_id = chunk.base_record_id + record_index as u64;
+                        // 先用头部 flags 粗筛：空闲记录和系统元数据记录占多数，不值得做 fixup。
+                        // 根目录（5 号）是唯一例外：上层靠它判断盘符根，跳过会让整棵树的层级错位。
+                        let is_root_record = record_id == MFT_ROOT_RECORD_ID;
+                        if (record_id > MFT_METADATA_MAX || is_root_record)
+                            && looks_like_active_record(record)
+                            && self.apply_fixup(record).is_some()
+                        {
+                            if let Some(info) = parse_record_info(record, record_id) {
+                                records.push(info);
+                            }
+                        }
+                    }
+                    parse_nanos += parse_started.elapsed().as_nanos();
+
+                    // 缓冲还给读线程；读线程已结束（出错或已读完）就丢掉
+                    let _ = recycle_tx.send(buffer);
+                }
+
+                Ok((records, parse_nanos))
+            });
+
+            let io_result = reader
+                .join()
+                .map_err(|_| "读取 $MFT 线程异常退出".to_string())?;
+            let parse_result = parser
+                .join()
+                .map_err(|_| "解析 $MFT 线程异常退出".to_string())?;
+
+            // 解析线程的错更接近根因（取消就是从这里返回的），优先报它
+            let (records, parse_nanos) = match parse_result {
+                Ok(parsed) => parsed,
+                Err(error) => return Err(error),
+            };
+            let io_nanos = io_result?;
+            Ok((io_nanos, parse_nanos, records))
+        })
+    }
+
+    fn read_mft_data_runs(&self) -> Option<Vec<DataRun>> {
+        let mut record = vec![0u8; self.file_record_size];
+        let first_run = self.mft_runs.first()?;
+        let offset = (first_run.start_lcn as u64).checked_mul(self.cluster_size)?;
+        self.volume.seek_read(&mut record, offset).ok()?;
+        self.apply_fixup(&mut record)?;
+        parse_file_record_data_runs(&record)
+    }
+
+    fn apply_fixup(&self, record: &mut [u8]) -> Option<()> {
+        if record.len() < 8 || &record[0..4] != b"FILE" {
+            return None;
+        }
+
+        let fixup_offset = read_u16(record, 4)? as usize;
+        let fixup_count = read_u16(record, 6)? as usize;
+        if fixup_count == 0 || fixup_offset + fixup_count * 2 > record.len() {
+            return None;
+        }
+
+        let sectors_in_record = record.len() / self.bytes_per_sector;
+        if fixup_count != sectors_in_record + 1 {
+            return None;
+        }
+
+        let update_sequence = read_u16(record, fixup_offset)?;
+        for sector_index in 0..sectors_in_record {
+            let sector_tail = (sector_index + 1) * self.bytes_per_sector - 2;
+            if read_u16(record, sector_tail)? != update_sequence {
+                return None;
+            }
+            let replacement_offset = fixup_offset + (sector_index + 1) * 2;
+            let replacement = read_u16(record, replacement_offset)?;
+            write_u16(record, sector_tail, replacement)?;
+        }
+
+        Some(())
+    }
+}
+
+/// 只看头部 flags 判断记录是否在用，不区分文件与目录。
+fn looks_like_active_record(record: &[u8]) -> bool {
+    if record.len() < 24 || &record[0..4] != b"FILE" {
+        return false;
+    }
+    match read_u16(record, 22) {
+        Some(flags) => (flags & FILE_RECORD_FLAG_IN_USE) != 0,
+        None => false,
+    }
+}
+
+/// 解析一条已做过 fixup 的记录，取出名字、父目录、大小与时间。
+///
+/// 与 `parse_active_file_record_metadata` 的区别：那个只关心文件大小，
+/// 这里还要拿 `$FILE_NAME`，所以目录记录也要解析。
+fn parse_record_info(record: &[u8], mft_id: u64) -> Option<MftRecordInfo> {
+    let flags = read_u16(record, 22)?;
+    if (flags & FILE_RECORD_FLAG_IN_USE) == 0 {
+        return None;
+    }
+    let is_dir = (flags & FILE_RECORD_FLAG_DIRECTORY) != 0;
+
+    let attributes_offset = read_u16(record, 20)? as usize;
+    let mut offset = attributes_offset;
+    let mut modified = 0i64;
+    let mut file_attributes = 0u32;
+    let mut name_entry: Option<(u64, String, u8)> = None;
+    let mut data_size: Option<u64> = None;
+
+    while offset + 16 <= record.len() {
+        let attribute_type = read_u32(record, offset)?;
+        if attribute_type == 0xFFFF_FFFF {
+            break;
+        }
+        let attribute_length = read_u32(record, offset + 4)? as usize;
+        if attribute_length == 0 || offset + attribute_length > record.len() {
+            return None;
+        }
+
+        match attribute_type {
+            // $STANDARD_INFORMATION：修改时间 + 文件属性位（用来看是否重解析点）
+            0x10 => {
+                if let Some((standard_modified, standard_attributes)) =
+                    parse_standard_info(record, offset)
+                {
+                    modified = standard_modified;
+                    file_attributes = standard_attributes;
+                }
+            }
+            // $FILE_NAME：父目录引用 + 文件名。硬链接会有多条，8.3 短名需要跳过
+            0x30 => {
+                if let Some((parent_id, name, namespace)) = parse_file_name_attribute(record, offset)
+                {
+                    let should_replace = match &name_entry {
+                        None => true,
+                        Some((_, _, existing_namespace)) => {
+                            *existing_namespace == FILE_NAME_NAMESPACE_DOS
+                                && namespace != FILE_NAME_NAMESPACE_DOS
+                        }
+                    };
+                    if should_replace {
+                        name_entry = Some((parent_id, name, namespace));
+                    }
+                }
+            }
+            // $DATA：只认未命名数据流，命名流属于备用数据流（ADS），不能拿来当文件大小
+            0x80 => {
+                if *record.get(offset + 9)? == 0 && data_size.is_none() {
+                    data_size = parse_data_attribute_size(record, offset);
+                }
+            }
+            _ => {}
+        }
+
+        offset += attribute_length;
+    }
+
+    // 重解析点（junction / 符号链接）标记后继续向上传：
+    // 上层要把它当成「已搬到别处」的一行报出来，而不是当作不存在。
+    let is_reparse = file_attributes & FILE_ATTRIBUTE_REPARSE_POINT_BIT != 0;
+
+    let (parent_id, name, _) = name_entry?;
+    Some(MftRecordInfo {
+        mft_id,
+        parent_id,
+        name,
+        is_dir,
+        size: if is_dir { 0 } else { data_size.unwrap_or(0) },
+        modified,
+        is_reparse,
+    })
+}
+
+/// 解析 `$FILE_NAME` 属性：返回(父目录引用, 文件名, 命名空间)。
+fn parse_file_name_attribute(record: &[u8], attribute_offset: usize) -> Option<(u64, String, u8)> {
+    let value_offset = read_u16(record, attribute_offset + 20)? as usize;
+    let value_start = attribute_offset + value_offset;
+    let parent_reference = read_u64(record, value_start)? & 0x0000_FFFF_FFFF_FFFF;
+    let name_length = *record.get(value_start + 64)? as usize;
+    let namespace = *record.get(value_start + 65)?;
+    if name_length == 0 {
+        return None;
+    }
+    let name_start = value_start + 66;
+    let name_end = name_start + name_length * 2;
+    if name_end > record.len() {
+        return None;
+    }
+    // 文件名是 UTF-16LE，直接按 u16 切片解码，不额外拷贝
+    let units: Vec<u16> = record[name_start..name_end]
+        .chunks_exact(2)
+        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .collect();
+    Some((parent_reference, String::from_utf16_lossy(&units), namespace))
+}
+
+fn parse_standard_info(record: &[u8], attribute_offset: usize) -> Option<(i64, u32)> {
+    let value_offset = read_u16(record, attribute_offset + 20)? as usize;
+    let value_start = attribute_offset + value_offset;
+    let modified_filetime = read_u64(record, value_start + 8)?;
+    let file_attributes = read_u32(record, value_start + 32)?;
+    Some((filetime_to_unix_seconds(modified_filetime), file_attributes))
+}
+
+fn parse_data_attribute_size(record: &[u8], attribute_offset: usize) -> Option<u64> {
+    let non_resident = *record.get(attribute_offset + 8)?;
+    if non_resident == 0 {
+        read_u32(record, attribute_offset + 16).map(|size| size as u64)
+    } else {
+        read_u64(record, attribute_offset + 48)
+    }
+}
+
+fn parse_file_record_data_runs(record: &[u8]) -> Option<Vec<DataRun>> {
+    let attributes_offset = read_u16(record, 20)? as usize;
+    let mut offset = attributes_offset;
+
+    while offset + 16 <= record.len() {
+        let attribute_type = read_u32(record, offset)?;
+        if attribute_type == 0xFFFF_FFFF {
+            break;
+        }
+
+        let attribute_length = read_u32(record, offset + 4)? as usize;
+        if attribute_length == 0 || offset + attribute_length > record.len() {
+            return None;
+        }
+
+        if attribute_type == 0x80 && *record.get(offset + 8)? == 1 && *record.get(offset + 9)? == 0
+        {
+            let data_run_offset = read_u16(record, offset + 32)? as usize;
+            let data_run_start = offset + data_run_offset;
+            let data_run_end = offset + attribute_length;
+            return parse_data_runs(record.get(data_run_start..data_run_end)?);
+        }
+
+        offset += attribute_length;
+    }
+
+    None
+}
+
+fn parse_data_runs(bytes: &[u8]) -> Option<Vec<DataRun>> {
+    let mut runs = Vec::new();
+    let mut offset = 0usize;
+    let mut current_lcn = 0i64;
+
+    while offset < bytes.len() {
+        let header = *bytes.get(offset)?;
+        offset += 1;
+        if header == 0 {
+            break;
+        }
+
+        let length_size = (header & 0x0F) as usize;
+        let offset_size = (header >> 4) as usize;
+        if length_size == 0
+            || length_size > 8
+            || offset_size == 0
+            || offset_size > 8
+            || offset + length_size + offset_size > bytes.len()
+        {
+            return None;
+        }
+
+        let cluster_count = read_unsigned_le(&bytes[offset..offset + length_size]);
+        offset += length_size;
+        let lcn_delta = read_signed_le(&bytes[offset..offset + offset_size]);
+        offset += offset_size;
+
+        current_lcn = current_lcn.checked_add(lcn_delta)?;
+        if current_lcn < 0 {
+            return None;
+        }
+
+        runs.push(DataRun {
+            start_lcn: current_lcn,
+            cluster_count,
+        });
+    }
+
+    if runs.is_empty() {
+        None
+    } else {
+        Some(runs)
+    }
+}
+
+fn decode_file_record_size(raw: i8, cluster_size: u64) -> usize {
+    if raw > 0 {
+        raw as usize * cluster_size as usize
+    } else {
+        1usize << (-raw as usize)
+    }
+}
+
+fn filetime_to_unix_seconds(filetime: u64) -> i64 {
+    let seconds = (filetime / 10_000_000) as i64 - WINDOWS_TO_UNIX_SECONDS;
+    seconds.max(0)
+}
+
+fn read_u16(buffer: &[u8], offset: usize) -> Option<u16> {
+    let bytes = buffer.get(offset..offset + 2)?;
+    Some(u16::from_le_bytes([bytes[0], bytes[1]]))
+}
+
+fn write_u16(buffer: &mut [u8], offset: usize, value: u16) -> Option<()> {
+    let bytes = buffer.get_mut(offset..offset + 2)?;
+    bytes.copy_from_slice(&value.to_le_bytes());
+    Some(())
+}
+
+fn read_u32(buffer: &[u8], offset: usize) -> Option<u32> {
+    let bytes = buffer.get(offset..offset + 4)?;
+    Some(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+}
+
+fn read_u64(buffer: &[u8], offset: usize) -> Option<u64> {
+    let bytes = buffer.get(offset..offset + 8)?;
+    Some(u64::from_le_bytes([
+        bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+    ]))
+}
+
+fn read_i64(buffer: &[u8], offset: usize) -> Option<i64> {
+    let bytes = buffer.get(offset..offset + 8)?;
+    Some(i64::from_le_bytes([
+        bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+    ]))
+}
+
+fn read_unsigned_le(bytes: &[u8]) -> u64 {
+    let mut value = 0u64;
+    for (index, byte) in bytes.iter().enumerate() {
+        value |= (*byte as u64) << (index * 8);
+    }
+    value
+}
+
+fn read_signed_le(bytes: &[u8]) -> i64 {
+    if bytes.is_empty() {
+        return 0;
+    }
+
+    let mut value = read_unsigned_le(bytes) as i64;
+    let sign_bit = 1i64 << (bytes.len() * 8 - 1);
+    if value & sign_bit != 0 {
+        value -= 1i64 << (bytes.len() * 8);
+    }
+    value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 读取任务的切分必须**无缝、无重叠、记录号连续**。
+    ///
+    /// 流水线把「读」和「解析」拆到两个线程，一旦块边界算错，丢的是整块记录或
+    /// 一整条记录的半截 —— 表现就是扫描结果比真实文件数少几百个，很难察觉。
+    #[test]
+    fn plan_read_chunks_tiles_every_run_without_gaps() {
+        // 32MB 的第一段（会切成两块）+ 一段不足一块的尾巴，记录大小 1KB
+        let runs = vec![
+            DataRun {
+                start_lcn: 2,
+                cluster_count: 8192, // 4096 字节簇 → 32MB
+            },
+            DataRun {
+                start_lcn: 100_000,
+                cluster_count: 64, // 256KB
+            },
+        ];
+        let cluster_size = 4096u64;
+        let chunks = plan_read_chunks(&runs, cluster_size, 1024).unwrap();
+
+        let total_run_bytes: u64 = runs
+            .iter()
+            .map(|run| run.cluster_count * cluster_size)
+            .sum();
+        let total_chunk_bytes: u64 = chunks.iter().map(|chunk| chunk.len as u64).sum();
+        assert_eq!(total_chunk_bytes, total_run_bytes, "块总长必须覆盖整张表");
+
+        // 每块都从整条记录上开始，且长度是记录大小的整数倍
+        for chunk in &chunks {
+            assert_eq!(chunk.offset % 1024, 0);
+            assert_eq!(chunk.len % 1024, 0);
+        }
+
+        // 相邻两块：记录号必须接着上一块的记录数往下数，换 data run 也不能从 0 重来
+        for pair in chunks.windows(2) {
+            let (previous, current) = (&pair[0], &pair[1]);
+            let records_in_previous = previous.len as u64 / 1024;
+            assert_eq!(
+                current.base_record_id,
+                previous.base_record_id + records_in_previous,
+                "记录号断在偏移 {} 处",
+                current.offset
+            );
+        }
+        assert_eq!(chunks.first().unwrap().offset, 2 * cluster_size);
+    }
+
+    /// 写一个 resident 属性头。value_offset 指向属性值在记录里的位置。
+    fn write_attribute_header(
+        record: &mut [u8],
+        offset: usize,
+        attribute_type: u32,
+        length: usize,
+        value_offset: u16,
+    ) {
+        record[offset..offset + 4].copy_from_slice(&attribute_type.to_le_bytes());
+        record[offset + 4..offset + 8].copy_from_slice(&(length as u32).to_le_bytes());
+        record[offset + 8] = 0; // resident
+        record[offset + 9] = 0; // 没有属性名
+        record[offset + 20..offset + 22].copy_from_slice(&value_offset.to_le_bytes());
+    }
+
+    /// 把 "报表.log" 这样的普通文件拼成一条最小的 $MFT 记录。
+    fn build_file_record(name: &str, size: u32, parent_id: u64, file_attributes: u32) -> Vec<u8> {
+        let mut record = vec![0u8; 1024];
+        record[0..4].copy_from_slice(b"FILE");
+        record[20..22].copy_from_slice(&56u16.to_le_bytes());
+        // 在用、不是目录
+        record[22..24].copy_from_slice(&FILE_RECORD_FLAG_IN_USE.to_le_bytes());
+
+        // $STANDARD_INFORMATION：修改时间 + 文件属性位
+        let standard_info = 56;
+        write_attribute_header(&mut record, standard_info, 0x10, 96, 24);
+        let filetime = ((1_700_000_000i64 + WINDOWS_TO_UNIX_SECONDS) * 10_000_000) as u64;
+        record[standard_info + 24 + 8..standard_info + 24 + 16]
+            .copy_from_slice(&filetime.to_le_bytes());
+        record[standard_info + 24 + 32..standard_info + 24 + 36]
+            .copy_from_slice(&file_attributes.to_le_bytes());
+
+        // $FILE_NAME：父目录引用 + 文件名（Win32 长名）
+        let file_name = standard_info + 96;
+        let name_units: Vec<u16> = name.encode_utf16().collect();
+        let file_name_length = (24 + 66 + name_units.len() * 2 + 7) / 8 * 8;
+        write_attribute_header(&mut record, file_name, 0x30, file_name_length, 24);
+        record[file_name + 24..file_name + 32].copy_from_slice(&parent_id.to_le_bytes());
+        record[file_name + 24 + 64] = name_units.len() as u8;
+        record[file_name + 24 + 65] = 1;
+        for (index, unit) in name_units.iter().enumerate() {
+            let at = file_name + 24 + 66 + index * 2;
+            record[at..at + 2].copy_from_slice(&unit.to_le_bytes());
+        }
+
+        // $DATA：未命名数据流，大小在属性头里
+        let data = file_name + file_name_length;
+        write_attribute_header(&mut record, data, 0x80, 24, 24);
+        record[data + 16..data + 20].copy_from_slice(&size.to_le_bytes());
+
+        // 属性列表结束标记
+        record[data + 24..data + 28].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+        record
+    }
+
+    /// 一条记录就能同时拿到名字、父目录和大小 —— 这是单遍读取的前提。
+    #[test]
+    fn parse_record_info_reads_name_parent_and_size() {
+        let record = build_file_record("报表.log", 1024, 1234, 0);
+        let info = parse_record_info(&record, 42).expect("应该能解析");
+
+        assert_eq!(info.mft_id, 42);
+        assert_eq!(info.parent_id, 1234);
+        assert_eq!(info.name, "报表.log");
+        assert!(!info.is_dir);
+        assert_eq!(info.size, 1024);
+        assert_eq!(info.modified, 1_700_000_000);
+    }
+
+    /// 重解析点（junction / 符号链接）要保留下来并打标记，不能当不存在。
+    ///
+    /// 以前这里是「整条丢掉」，结果就是用户用软件搬家把聊天记录挪到别的盘之后，
+    /// 那十几 GB 在清理列表里彻底消失，用户只会觉得程序扫漏了。
+    #[test]
+    fn reparse_point_is_flagged_not_dropped() {
+        let record = build_file_record("link", 0, 1234, FILE_ATTRIBUTE_REPARSE_POINT_BIT);
+        let info = parse_record_info(&record, 42).expect("重解析点应保留记录");
+        assert!(info.is_reparse);
+        assert_eq!(info.name, "link");
+    }
+
+    /// 普通文件不能被误标成重解析点，否则大文件榜和清理列表会把它写成「已搬到别处」。
+    #[test]
+    fn normal_file_is_not_flagged_as_reparse() {
+        let record = build_file_record("正常文件.txt", 2048, 1234, 0);
+        let info = parse_record_info(&record, 43).expect("普通文件应正常解析");
+        assert!(!info.is_reparse);
+        assert_eq!(info.size, 2048);
+    }
+
+    /// 头部没写 "FILE" 的（空闲记录、损坏记录）直接丢弃，不 panic。
+    #[test]
+    fn invalid_record_is_ignored() {
+        let mut record = build_file_record("x.txt", 10, 1234, 0);
+        record[0..4].copy_from_slice(b"BAAD");
+        assert!(!looks_like_active_record(&record));
+        record[0..4].copy_from_slice(b"FILE");
+        // 抹掉"在用"标记
+        record[22..24].copy_from_slice(&0u16.to_le_bytes());
+        assert!(!looks_like_active_record(&record));
+    }
+}

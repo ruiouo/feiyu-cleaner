@@ -1,0 +1,16 @@
+{
+  "appName": "Fatfish Cleaner",
+  "junkClean": "Junk files",
+  "junkCleanDesc": "Caches, temp files, logs. They come back on their own; your files are untouched. No need to run it often — only when it's been a long while",
+  "bigFiles": "Deep clean",
+  "bigFilesDesc": "Scan one drive at a time and groups the big stuff by app and folder, so you can uninstall the games and programs you no longer use",
+  "move": "Move",
+  "moveDesc": "Exactly the same scan as Deep clean — same drive, same items. The only difference is that nothing is deleted: things are moved to another drive, a pointer is left behind so programs still open, and you can move them back at any time.",
+  "socialClean": "Chat caches",
+  "socialCleanDesc": "Image, video and file caches built up by WeChat and QQ",
+  "leftovers": "Leftovers",
+  "leftoversDesc": "Folders that uninstalled apps forgot to remove, plus old versions kept by updaters",
+  "sidebarLabel": "Sections",
+  "trashLabel": "Recycle area",
+  "trashLabelDesc": "Deleted items wait here so you can take them back"
+}

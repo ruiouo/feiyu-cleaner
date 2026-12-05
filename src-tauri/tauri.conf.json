@@ -1,0 +1,66 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "肥鱼清理",
+  "version": "2.39.1",
+  "identifier": "com.feiyu.cleaner",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1666",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "肥鱼清理",
+        "width": 1340,
+        "height": 750,
+        "minWidth": 880,
+        "minHeight": 560,
+        "center": true,
+        "decorations": false,
+        "visible": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/48x48.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "skip"
+      },
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "nsis/header.bmp",
+        "sidebarImage": "nsis/wizard.bmp",
+        "installMode": "currentUser",
+        "installerHooks": "nsis/installer-hooks.nsh",
+        "languages": [
+          "SimpChinese",
+          "English"
+        ],
+        "displayLanguageSelector": false
+      }
+    },
+    "publisher": "ruiouo",
+    "copyright": "Copyright © 2026 ruiouo. All rights reserved.",
+    "shortDescription": "肥鱼清理 - 面向普通用户的磁盘清理工具",
+    "longDescription": "肥鱼清理是一款轻量级 Windows 磁盘清理工具，支持多个磁盘，帮助用户快速释放磁盘空间。",
+    "category": "Utility"
+  }
+}

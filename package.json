@@ -1,0 +1,44 @@
+{
+  "name": "feiyu-cleaner",
+  "private": true,
+  "version": "2.39.1",
+  "type": "module",
+  "license": "UNLICENSED",
+  "author": "ruiouo",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "check:i18n": "node scripts/check-i18n-keys.mjs",
+    "gen-nsis-assets": "node scripts/gen-nsis-assets.js"
+  },
+  "dependencies": {
+    "@tanstack/react-virtual": "^3.13.18",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-opener": "^2",
+    "@tauri-apps/plugin-process": "^2.3.1",
+    "framer-motion": "^12.38.0",
+    "i18next": "^26.3.6",
+    "lucide-react": "^0.563.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-i18next": "^17.0.11",
+    "zustand": "^5.0.14"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.18",
+    "@tauri-apps/cli": "^2",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^4.6.0",
+    "autoprefixer": "^10.4.23",
+    "png-to-ico": "^3.0.1",
+    "postcss": "^8.5.6",
+    "sharp": "^0.34.5",
+    "tailwindcss": "^4.1.18",
+    "typescript": "~5.8.3",
+    "vite": "^7.0.4"
+  },
+  "description": "肥鱼清理 - 面向普通用户的磁盘清理工具"
+}

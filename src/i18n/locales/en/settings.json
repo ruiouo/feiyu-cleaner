@@ -1,0 +1,219 @@
+{
+  "title": "Settings",
+  "about": {
+    "appInfo": "What this thing is",
+    "appDescription": "A small tool that makes room on your disks",
+    "version": "Version {{version}}",
+    "portable": "Portable build",
+    "installer": "Installed build",
+    "systemInfo": "This PC",
+    "loadingSystemInfo": "Reading…",
+    "operatingSystem": "OS",
+    "architecture": "Architecture",
+    "processor": "CPU",
+    "cpuCores": "Cores",
+    "memory": "Memory",
+    "memoryValue": "{{free}} free of {{total}}",
+    "computerName": "PC name",
+    "currentUser": "Signed in as",
+    "uptime": "Uptime",
+    "uptimeValue": "{{days}} days, {{hours}} h {{minutes}} min",
+    "systemInfoFailed": "Could not read this PC",
+    "nameSection": "Why it is called Fatfish Cleaner",
+    "nameDescription": "Fatfish is the name of the little blue fish — it ambles along swallowing the clutter on your disks. Cleaner says it does that one job and nothing else. No security suite, no system tweaks: it just makes room where room should be made."
+  },
+  "close": "Close settings",
+  "tabs": {
+    "general": "General",
+    "diskInfo": "Disks",
+    "guide": "How to use it",
+    "about": "About"
+  },
+  "sections": {
+    "general": "Everyday",
+    "dataManagement": "Where data lives"
+  },
+  "theme": {
+    "label": "Appearance",
+    "desc": "Pick whatever sits easy on the eyes",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "Follow the system"
+  },
+  "language": {
+    "label": "Language",
+    "desc": "Which language the interface uses",
+    "zh": "简体中文",
+    "zhTW": "繁體中文",
+    "en": "English",
+    "ja": "日本語"
+  },
+  "fontSize": {
+    "label": "Text size",
+    "desc": "Bump it up if the text feels small",
+    "standard": "Standard",
+    "medium": "Bigger",
+    "large": "Bigger still",
+    "custom": "Pick your own",
+    "customLabel": "Your own text size",
+    "customRange": "Anything from {{min}} to {{max}}px",
+    "customTitle": "Your own text size, between {{min}} and {{max}}px"
+  },
+  "layout": {
+    "label": "How features are laid out",
+    "desc": "Whether features stack on one page or split into pages",
+    "cards": "All on one page",
+    "cardsDesc": "Everything on a single page — scroll down once and you have seen it all",
+    "pages": "One page at a time",
+    "pagesDesc": "Click the menu to switch; each page does one thing",
+    "switchFailed": "Could not switch to that layout"
+  },
+  "searchEngine": {
+    "label": "Which search engine",
+    "desc": "Which engine the search buttons on each page open"
+  },
+  "logRetention": {
+    "label": "How many clean logs to keep",
+    "desc": "Past this many, the oldest go automatically. Anywhere from 1 to 100.",
+    "unit": "entries",
+    "title": "How many clean logs to keep"
+  },
+  "dataDir": {
+    "configLocation": "Where settings live",
+    "webviewData": "Interface cache",
+    "dataLocation": "Where data lives",
+    "loadingPath": "Reading…",
+    "cannotWrite": "This location is not writable. Unzip the portable build into a folder you can write to, then open it again.",
+    "portableFallbackWarning": "This folder is not writable (say you unzipped into Program Files or a read-only drive), so data went to AppData for now. Move the whole program folder somewhere writable (D:\\Fatfish, for instance) and the data comes back. It should have been at: {{path}}",
+    "portableReadOnlyBlocked": "Neither the program folder nor the AppData fallback is writable. Move the program somewhere writable (D:\\Fatfish, for instance) and try again.",
+    "portableRootLabel": "Program folder",
+    "migrationDone": "Data from the old version has been moved over. The original copy was left alone.",
+    "migrateBtn": "Bring the old data over",
+    "migratingBtn": "Moving…",
+    "changeDir": "Change data folder",
+    "changeDirDesc": "Pick an empty folder just for clean logs and caches. The settings file stays where it is.",
+    "viewLogs": "Look at past clean logs",
+    "viewLogsDesc": "What each run cleared and which files went are all here",
+    "clearData": "Clear local data",
+    "clearDataDesc": "Pick clean logs, install history and the like. Deleting them leaves the app itself alone.",
+    "changeDirSuccess": "Data folder changed",
+    "changeDirFailed": "Could not change the data folder",
+    "clearSuccess": "Cleared",
+    "clearSuccessDesc": "Deleted {{files}} files, freeing {{size}}",
+    "clearFailed": "Clearing failed",
+    "clearPartial": "Partly cleared",
+    "clearPartialDesc": "{{cleared}} cleared ({{size}} freed), {{failed}} left: {{detail}}",
+    "clearAllFailedDesc": "None of the {{count}} cleared: {{detail}}",
+    "readItemsFailed": "Could not read what can be cleared",
+    "noItemsSelected": "Nothing ticked",
+    "migrateSuccess": "Old data moved over",
+    "migrateSuccessDesc": "The AppData copy was left in place. The portable build now prefers the one in the program folder.",
+    "migrateFailed": "Old data was not moved",
+    "openFailed": "Could not open {{label}}"
+  },
+  "clearData": {
+    "title": "Clear local data",
+    "subtitle": "Only what is listed below goes. Not one setting is touched.",
+    "warning": "All of this is safe to clear and none of it touches your configuration. Afterwards the app takes a fresh look at what you have installed, and the next scan runs as usual.",
+    "directory": "Whole folder",
+    "file": "Single file",
+    "fileCount": "{{count}} files",
+    "summary": "Deletes {{count}} files, freeing about {{size}}",
+    "cancel": "Never mind",
+    "confirm": "Clear it"
+  },
+  "clearDataItems": {
+    "installHistory": {
+      "label": "Install history",
+      "description": "Used to work out which folders a removed app left behind. Delete it and the app builds the record again.",
+      "warning": "Clearing it is harmless; the Leftovers page just starts its judgement from scratch."
+    },
+    "logs": {
+      "label": "Clean logs",
+      "description": "A record of what each run cleared and which files went. Only for looking back at.",
+      "warning": ""
+    }
+  },
+  "diskInfo": {
+    "title": "Disks",
+    "description": "See how many drives this PC has, how they are partitioned, and what Windows says about their health.",
+    "loading": "Reading…",
+    "reload": "Read again",
+    "read": "Read it",
+    "healthNotice": "This health figure is what Windows and the device report about themselves. It is not a full drive test, and Unknown is neither good nor bad.",
+    "reading": "Reading the drives in this PC…",
+    "readFailed": "Could not read it",
+    "retry": "Try again",
+    "notRead": "No drive information read yet",
+    "notReadDesc": "Hit Read it in the top right and this PC's drives show up.",
+    "none": "No readable drive found",
+    "noneDesc": "Read again in a moment, or check whether the Windows storage service is running.",
+    "health": {
+      "healthy": "Fine",
+      "warning": "A bit off",
+      "unhealthy": "Not good",
+      "unknown": "Cannot say"
+    },
+    "unnamedDisk": "Unnamed drive",
+    "diskNumber": "Drive {{number}}",
+    "notProvided": "Not reported",
+    "unknownMedia": "Unknown drive type",
+    "mediaLabel": "Type",
+    "media": {
+      "ssd": "SSD",
+      "hdd": "Hard disk",
+      "scm": "Storage-class memory"
+    },
+    "available": "Usable",
+    "unassignedDrive": "No drive letter yet",
+    "unknownBus": "Unknown connection",
+    "capacity": "Capacity",
+    "bus": "Connection",
+    "unknown": "Unknown",
+    "operationalStatus": "Status",
+    "firmware": "Firmware",
+    "serial": "Serial",
+    "diskNumberLabel": "Drive number",
+    "volumeCount": "Partitions",
+    "unit": "partitions",
+    "volumes": "Partitions and space"
+  },
+  "guide": {
+    "title": "How to use it",
+    "items": {
+      "scan": {
+        "title": "Junk files",
+        "desc": "Scans the usual clutter: system temp files, browser caches, packages left by Windows updates. Nothing is deleted while it scans — you tick what goes once the list is up."
+      },
+      "bigFiles": {
+        "title": "Large files",
+        "desc": "Pick a drive and it lists the biggest files on it. Check the path and type before deleting — some things that look like junk are system files or something important you forgot about."
+      },
+      "diskInfo": {
+        "title": "Disks",
+        "desc": "Look, do not touch: model, capacity, free space per partition, and the health Windows reports. Unknown is neither good nor bad."
+      },
+      "social": {
+        "title": "Chat caches",
+        "desc": "Find image and video caches built up by WeChat and QQ. Chat history is locked automatically; files you sent or received are your call."
+      },
+      "leftovers": {
+        "title": "Leftovers",
+        "desc": "In AppData and ProgramData it looks for folders a removed app did not take with it, plus old versions left from updates. It is only a judgement — you still read the path, read the size, and ask whether you want that app back."
+      }
+    },
+    "permissionsTitle": "About admin rights",
+    "permissionsHeading": "Why it asks for admin rights",
+    "permissionsDesc": "Reading the file index on each drive and getting into some protected temp folders both take admin rights. Even with them it still checks the path allowlist, skips system folders, and confirms a file is not in use.",
+    "securityTitle": "A few checks before anything is deleted",
+    "securityDesc": "A normal delete skips folders that hold a program. A force delete runs the system path allowlist, looks for executables, and queues whatever it cannot remove for after a restart.",
+    "notesTitle": "A few reminders",
+    "notes": [
+      "Deleted means gone. Look at which file it is before you act.",
+      "Anything important should already be backed up. Do not wait for a mis-click to remember.",
+      "A force delete skips the Recycle Bin and wipes straight off the disk."
+    ],
+    "disclaimerTitle": "Disclaimer",
+    "disclaimer": "This app scans and deletes; every deletion waits for you to confirm it. ruiouo takes no responsibility for data loss, system faults or other damage arising from its use."
+  }
+}

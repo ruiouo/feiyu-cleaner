@@ -1,0 +1,617 @@
+// ============================================================================
+// 通用设置页面
+// ============================================================================
+
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useTranslation } from 'react-i18next';
+import { CheckCircle2, ClipboardList, ChevronRight, FolderOpen, History, Info, LayoutGrid, MonitorCog, RefreshCw, Search, Trash2, Type } from 'lucide-react';
+import { Select } from '../ui/Select';
+import { useFontSize, CUSTOM_FONT_SIZE_MIN, CUSTOM_FONT_SIZE_MAX, useSettings, type Language, type ThemeMode } from '../../contexts';
+import { useToast } from '../Toast';
+import { clearSelectedLocalData, getStorageLocationInfo, getStorageWriteDiagnostic, listClearableDataItems, migrateLegacyPortableData, openInFolder, openLogsFolder, pickFolderDialog, setDataDirectory, type ClearableDataItem, type StorageLocationInfo, type StorageWriteDiagnostic } from '../../api/commands';
+import { formatSize } from '../../utils/format';
+import { getStoredSearchEngine, SEARCH_ENGINE_CHANGED_EVENT, SEARCH_ENGINE_OPTIONS, setStoredSearchEngine, type SearchEngine } from '../../utils/searchEngine';
+import { ClearLocalDataDialog } from './ClearLocalDataDialog';
+import { FONT_SIZE_CONFIGS, FONT_SIZE_OPTIONS, LAYOUT_MODE_OPTIONS, THEME_OPTIONS } from './constants';
+
+const LANGUAGE_OPTIONS: { value: Language; labelKey: string }[] = [
+  { value: 'zh', labelKey: 'language.zh' },
+  { value: 'zh-TW', labelKey: 'language.zhTW' },
+  { value: 'en', labelKey: 'language.en' },
+  { value: 'ja', labelKey: 'language.ja' },
+];
+
+export function GeneralSettings({ mode, setMode }: { mode: ThemeMode; setMode: (mode: ThemeMode) => void }) {
+  const { t } = useTranslation('settings');
+  const { t: commonT } = useTranslation('common');
+  const { level: fontSizeLevel, setLevel: setFontSizeLevel, customFontSize, setCustomFontSize } = useFontSize();
+  const { settings, updateSettings, switchLayoutMode, isLayoutSwitching } = useSettings();
+  const { showToast } = useToast();
+  const [dataDir, setDataDir] = useState('');
+  const [storageInfo, setStorageInfo] = useState<StorageLocationInfo | null>(null);
+  const [writeDiagnostic, setWriteDiagnostic] = useState<StorageWriteDiagnostic | null>(null);
+  const [isChangingDir, setIsChangingDir] = useState(false);
+  const [isMigratingLegacyData, setIsMigratingLegacyData] = useState(false);
+  const [isClearing, setIsClearing] = useState(false);
+  const [clearDialogOpen, setClearDialogOpen] = useState(false);
+  const [clearableItems, setClearableItems] = useState<ClearableDataItem[]>([]);
+  const [selectedClearItemIds, setSelectedClearItemIds] = useState<string[]>([]);
+  const [customFontSizeDraft, setCustomFontSizeDraft] = useState(String(customFontSize));
+
+  const handleLayoutModeChange = async (layoutMode: typeof settings.layoutMode) => {
+    if (layoutMode === settings.layoutMode || isLayoutSwitching) return;
+
+    try {
+      await switchLayoutMode(layoutMode);
+    } catch (error) {
+      // 窗口调整失败时保留原布局，提示用户而不是让设置状态与实际窗口脱节。
+      showToast({ type: 'error', title: t('layout.switchFailed'), description: String(error) });
+    }
+  };
+
+  useEffect(() => {
+    setCustomFontSizeDraft(String(customFontSize));
+  }, [customFontSize]);
+
+  // 后端统一返回发行模式和路径，避免前端重复推断便携版目录。
+  useEffect(() => {
+    getStorageLocationInfo()
+      .then((info) => {
+        setStorageInfo(info);
+        setDataDir(info.current_data_directory);
+      })
+      .catch(() => setDataDir(commonT('unknown')));
+
+    // 便携包被解压到不可写目录时，需要明确告诉用户数据临时落在 AppData，
+    // 否则用户会以为便携版又去写 C 盘了。
+    getStorageWriteDiagnostic()
+      .then(setWriteDiagnostic)
+      .catch((error) => console.error('读取便携目录写入诊断失败:', error));
+  }, []);
+
+  const handleOpenLogsFolder = async () => {
+    try {
+      await openLogsFolder();
+    } catch (error) {
+      console.error('打开日志文件夹失败:', error);
+    }
+  };
+
+  const handleOpenStoragePath = async (path: string, label: string) => {
+    try {
+      await openInFolder(path);
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: t('dataDir.openFailed', { label }),
+        description: String(error),
+      });
+    }
+  };
+
+  // 更改数据目录
+  const handleChangeDataDir = async () => {
+    try {
+      setIsChangingDir(true);
+      const folder = await pickFolderDialog();
+      if (!folder) { setIsChangingDir(false); return; }
+      await setDataDirectory(folder);
+      try {
+        const info = await getStorageLocationInfo();
+        setStorageInfo(info);
+        setDataDir(info.current_data_directory);
+      } catch {
+        // 设置命令已经成功时，状态刷新失败不能误报为迁移失败。
+        setDataDir(folder);
+      }
+      showToast({
+        type: 'success',
+        title: t('dataDir.changeDirSuccess'),
+        description: folder,
+      });
+    } catch (error) {
+      console.error('更改数据目录失败:', error);
+      showToast({
+        type: 'error',
+        title: t('dataDir.changeDirFailed'),
+        description: String(error),
+      });
+    } finally {
+      setIsChangingDir(false);
+    }
+  };
+
+  const handleMigrateLegacyData = async () => {
+    try {
+      setIsMigratingLegacyData(true);
+      const info = await migrateLegacyPortableData();
+      setStorageInfo(info);
+      setDataDir(info.current_data_directory);
+      showToast({
+        type: 'success',
+        title: t('dataDir.migrateSuccess'),
+        description: t('dataDir.migrateSuccessDesc'),
+      });
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: t('dataDir.migrateFailed'),
+        description: String(error),
+      });
+    } finally {
+      setIsMigratingLegacyData(false);
+    }
+  };
+
+  // 清空本地数据
+  const handleClearData = async () => {
+    try {
+      setIsClearing(true);
+      const items = await listClearableDataItems();
+      setClearableItems(items);
+      // 驱动备份文件通常较大且承担误删后的手动恢复作用，必须由用户单独确认清理。
+      setSelectedClearItemIds(items
+        .filter(item => item.id !== 'driver_backups' && item.exists && item.file_count > 0)
+        .map(item => item.id));
+      setClearDialogOpen(true);
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: t('dataDir.readItemsFailed'),
+        description: String(error),
+      });
+    } finally {
+      setIsClearing(false);
+    }
+  };
+
+  const executeClearData = async () => {
+    if (selectedClearItemIds.length === 0) {
+      showToast({ type: 'info', title: t('dataDir.noItemsSelected') });
+      return;
+    }
+
+    try {
+      setIsClearing(true);
+      const result = await clearSelectedLocalData(selectedClearItemIds);
+      setClearDialogOpen(false);
+
+      // 单项失败不再中断整批，所以结果要分三种情况说清楚：
+      // 全成功只报释放量；部分失败补上「哪项没删掉、为什么」；全失败直接报错。
+      const failedCount = result.failed_items.length;
+      const firstFailureReason = result.failed_items[0]?.reason ?? '';
+
+      if (failedCount === 0) {
+        showToast({
+          type: 'success',
+          title: t('dataDir.clearSuccess'),
+          description: t('dataDir.clearSuccessDesc', { files: result.deleted_files, size: formatSize(result.freed_bytes) }),
+        });
+      } else if (result.cleared_items === 0) {
+        showToast({
+          type: 'error',
+          title: t('dataDir.clearFailed'),
+          description: t('dataDir.clearAllFailedDesc', { count: failedCount, detail: firstFailureReason }),
+        });
+      } else {
+        showToast({
+          type: 'warning',
+          title: t('dataDir.clearPartial'),
+          description: t('dataDir.clearPartialDesc', {
+            cleared: result.cleared_items,
+            failed: failedCount,
+            size: formatSize(result.freed_bytes),
+            detail: firstFailureReason,
+          }),
+        });
+      }
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: t('dataDir.clearFailed'),
+        description: String(error),
+      });
+    } finally {
+      setIsClearing(false);
+    }
+  };
+
+  const toggleClearItem = (itemId: string) => {
+    setSelectedClearItemIds(prev =>
+      prev.includes(itemId) ? prev.filter(id => id !== itemId) : [...prev, itemId]
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* 常规设置 */}
+      <div className="space-y-3">
+        <h4 className="fs-xs font-medium text-[var(--text-muted)] uppercase tracking-wider flex items-center gap-2">
+          <MonitorCog className="w-3.5 h-3.5" />
+          {t('sections.general')}
+        </h4>
+        <div className="glass-block bg-[var(--bg-main)] rounded-2xl p-5 space-y-5">
+          {/* 主题模式 */}
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="fs-sm font-medium text-[var(--text-primary)]">{t('theme.label')}</p>
+              <p className="fs-xs text-[var(--text-muted)] mt-1">{t('theme.desc')}</p>
+            </div>
+            {/* 分段控制器 - 仅显示图标 */}
+            <div className="flex items-center gap-1 p-1 bg-[var(--bg-card)] rounded-xl border border-[var(--border-color)]">
+              {THEME_OPTIONS.map(({ mode: m, label, icon: Icon }) => (
+                <button
+                  key={m}
+                  onClick={() => setMode(m)}
+                  title={t(label)}
+                  className={`flex items-center justify-center p-2 rounded-lg transition-all duration-200 ${mode === m
+                      ? 'bg-[var(--brand-green)] text-white'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                >
+                  <Icon className="w-4 h-4" aria-label={t(label)} />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 使用通用下拉选择器，语言名称长度变化时不会撑开设置页布局。 */}
+          <div className="flex items-center justify-between border-t border-[var(--border-color)] pt-4">
+            <div>
+              <p className="fs-sm font-medium text-[var(--text-primary)]">{t('language.label')}</p>
+              <p className="mt-1 fs-xs text-[var(--text-muted)]">{t('language.desc')}</p>
+            </div>
+            <Select<Language>
+              value={settings.language}
+              options={LANGUAGE_OPTIONS.map(({ value, labelKey }) => ({
+                value,
+                label: t(labelKey),
+              }))}
+              onChange={(language) => updateSettings({ language })}
+              widthClass="w-32"
+            />
+          </div>
+
+          {/* 字体大小 */}
+          <div className="pt-4 border-t border-[var(--border-color)]">
+            <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-[10.0rem] flex-1">
+              <p className="fs-sm font-medium text-[var(--text-primary)] flex items-center gap-1.5">
+                <Type className="w-4 h-4 text-[var(--text-muted)]" />
+                {t('fontSize.label')}
+              </p>
+              <p className="fs-xs text-[var(--text-muted)] mt-1">{t('fontSize.desc')}</p>
+            </div>
+            {/* 字号分段控制器 */}
+            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1 p-1 bg-[var(--bg-card)] rounded-xl border border-[var(--border-color)]">
+              {FONT_SIZE_OPTIONS.map(({ level, label }) => (
+                <button
+                  key={level}
+                  onClick={() => setFontSizeLevel(level)}
+                  title={level === 'custom'
+                    ? `${t(label)} (${customFontSize}px)`
+                    : `${t(label)} (+${FONT_SIZE_CONFIGS[level].offset}px)`}
+                  className={`whitespace-nowrap px-3 py-2 rounded-lg fs-xs font-medium transition-all duration-200 ${fontSizeLevel === level
+                      ? 'bg-[var(--brand-green)] text-white'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                >
+                  {t(label)}
+                </button>
+              ))}
+            </div>
+            </div>
+
+            {/* 自定义字号单独展开，避免未选择时占用通用设置空间。 */}
+            <AnimatePresence initial={false}>
+              {fontSizeLevel === 'custom' && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0, y: -6 }}
+                  animate={{ opacity: 1, height: 'auto', y: 0 }}
+                  exit={{ opacity: 0, height: 0, y: -6 }}
+                  transition={{ duration: 0.2, ease: 'easeOut' }}
+                  className="overflow-hidden"
+                >
+                  <div className="glass-block mt-3 flex items-center justify-between gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-main)] px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="fs-xs font-medium text-[var(--text-secondary)]">{t('fontSize.customLabel')}</p>
+                      <p className="mt-0.5 fs-2xs text-[var(--text-muted)]">{t('fontSize.customRange', { min: CUSTOM_FONT_SIZE_MIN, max: CUSTOM_FONT_SIZE_MAX })}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <input
+                        type="number"
+                        min={CUSTOM_FONT_SIZE_MIN}
+                        max={CUSTOM_FONT_SIZE_MAX}
+                        step={1}
+                        value={customFontSizeDraft}
+                        onChange={(event) => setCustomFontSizeDraft(event.target.value)}
+                        onBlur={() => {
+                          const parsedValue = Number(customFontSizeDraft);
+                          const nextValue = Number.isFinite(parsedValue)
+                            ? Math.min(CUSTOM_FONT_SIZE_MAX, Math.max(CUSTOM_FONT_SIZE_MIN, Math.floor(parsedValue)))
+                            : customFontSize;
+                          setCustomFontSize(nextValue);
+                          setCustomFontSizeDraft(String(nextValue));
+                        }}
+                        className="h-9 w-20 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 text-right fs-sm text-[var(--text-primary)] outline-none transition focus:border-[var(--brand-green)]"
+                        title={t('fontSize.customTitle', { min: CUSTOM_FONT_SIZE_MIN, max: CUSTOM_FONT_SIZE_MAX })}
+                      />
+                      <span className="fs-xs text-[var(--text-muted)]">px</span>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* 布局设置 */}
+          <div className="flex items-center justify-between pt-4 border-t border-[var(--border-color)]">
+            <div>
+              <p className="fs-sm font-medium text-[var(--text-primary)] flex items-center gap-1.5">
+                <LayoutGrid className="w-4 h-4 text-[var(--text-muted)]" />
+                {t('layout.label')}
+              </p>
+              <p className="fs-xs text-[var(--text-muted)] mt-1">
+                {t('layout.desc')}
+              </p>
+            </div>
+            <div className="flex items-center gap-1 p-1 bg-[var(--bg-card)] rounded-xl border border-[var(--border-color)]">
+              {LAYOUT_MODE_OPTIONS.map(({ mode, label, icon: Icon, description }) => (
+                <button
+                  key={mode}
+                  onClick={() => void handleLayoutModeChange(mode)}
+                  disabled={isLayoutSwitching}
+                  title={`${t(label)}: ${t(description)}`}
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg transition-all duration-200 ${
+                    settings.layoutMode === mode
+                      ? 'bg-[var(--brand-green)] text-white shadow-sm'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <SearchEngineSettings />
+
+          {/* 清理日志保留 */}
+          <div className="flex items-center justify-between pt-4 border-t border-[var(--border-color)]">
+            <div>
+              <p className="fs-sm font-medium text-[var(--text-primary)] flex items-center gap-1.5">
+                <ClipboardList className="w-4 h-4 text-[var(--text-muted)]" />
+                {t('logRetention.label')}
+              </p>
+              <p className="fs-xs text-[var(--text-muted)] mt-1">{t('logRetention.desc')}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                max={100}
+                step={1}
+                value={settings.cleanupLogRetention}
+                onChange={(event) => {
+                  const nextValue = Math.min(100, Math.max(1, Math.floor(Number(event.target.value) || 10)));
+                  updateSettings({ cleanupLogRetention: nextValue });
+                }}
+                className="h-9 w-20 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3 text-right fs-sm text-[var(--text-primary)] outline-none transition focus:border-[var(--brand-green)]"
+                title={t('logRetention.title')}
+              />
+              <span className="fs-xs text-[var(--text-muted)]">{t('logRetention.unit')}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 数据管理 */}
+      <div className="space-y-3 pt-2 border-t border-[var(--border-color)]">
+        <h4 className="fs-xs font-medium text-[var(--text-muted)] uppercase tracking-wider flex items-center gap-2">
+          <History className="w-3.5 h-3.5" />
+          {t('sections.dataManagement')}
+        </h4>
+        <div className="glass-block bg-[var(--bg-main)] rounded-2xl divide-y divide-[var(--border-color)]">
+          {/* 当前存储位置 */}
+          <div className="space-y-3 p-4">
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0 fs-xs text-[var(--text-muted)]">{t('dataDir.configLocation')}</span>
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="max-w-[16.43rem] truncate text-right fs-2xs text-[var(--text-faint)]" title={storageInfo?.config_file}>
+                  {storageInfo?.config_file ? shortenPathMiddle(storageInfo.config_file) : t('dataDir.loadingPath')}
+                </span>
+                <button
+                  onClick={() => storageInfo?.config_file && handleOpenStoragePath(storageInfo.config_file, t('dataDir.configLocation'))}
+                  disabled={!storageInfo?.config_file}
+                  className="shrink-0 fs-2xs text-[var(--brand-green)] transition hover:opacity-80 disabled:opacity-40"
+                >
+                  {commonT('go')}
+                </button>
+              </div>
+            </div>
+            {storageInfo?.webview_data_directory && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="shrink-0 fs-xs text-[var(--text-muted)]">{t('dataDir.webviewData')}</span>
+                <span className="max-w-[20.0rem] truncate text-right fs-2xs text-[var(--text-faint)]" title={storageInfo.webview_data_directory}>
+                  {storageInfo.webview_data_directory}
+                </span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0 fs-xs text-[var(--text-muted)]">{t('dataDir.dataLocation')}</span>
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="max-w-[16.43rem] truncate fs-2xs text-[var(--text-faint)]" title={dataDir}>
+                  {dataDir || t('dataDir.loadingPath')}
+                </span>
+                <button
+                  onClick={() => handleOpenStoragePath(dataDir, t('dataDir.dataLocation'))}
+                  className="shrink-0 fs-2xs text-[var(--brand-green)] transition hover:opacity-80"
+                >
+                  {commonT('go')}
+                </button>
+              </div>
+            </div>
+            {writeDiagnostic?.portable_root && writeDiagnostic.preferred_writable === false && (
+              // 便携目录不可写：数据只能临时存放在 AppData，必须明确告知并给出解决办法。
+              <div className="space-y-1 rounded-xl bg-[var(--color-warning)]/10 px-3 py-2">
+                <p className="flex items-start gap-1.5 fs-2xs text-[var(--color-warning)]">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  {writeDiagnostic.active_writable
+                    ? t('dataDir.portableFallbackWarning', { path: writeDiagnostic.preferred_data_directory })
+                    : t('dataDir.portableReadOnlyBlocked')}
+                </p>
+                <p className="break-all pl-5 fs-2xs text-[var(--text-faint)]">
+                  {t('dataDir.portableRootLabel')}: {writeDiagnostic.portable_root}
+                </p>
+              </div>
+            )}
+            {storageInfo && !storageInfo.can_write && (
+              <p className="flex items-start gap-1.5 fs-2xs text-[var(--color-danger)]">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                {t('dataDir.cannotWrite')}
+              </p>
+            )}
+            {storageInfo?.migration_completed && storageInfo.distribution_channel === 'portable' && (
+              <p className="flex items-center gap-1.5 fs-2xs text-[var(--brand-green)]">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                {t('dataDir.migrationDone')}
+              </p>
+            )}
+            {storageInfo?.migration_available && (
+              <button
+                onClick={handleMigrateLegacyData}
+                disabled={isMigratingLegacyData}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--brand-green)] px-3 py-2 fs-xs text-[var(--brand-green)] transition hover:bg-[var(--brand-green-10)] disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isMigratingLegacyData ? 'animate-spin' : ''}`} />
+                {isMigratingLegacyData ? t('dataDir.migratingBtn') : t('dataDir.migrateBtn')}
+              </button>
+            )}
+          </div>
+          {/* 更改数据目录 */}
+          <button
+            onClick={handleChangeDataDir}
+            disabled={isChangingDir}
+            className="w-full flex items-center justify-between p-4 hover:bg-[var(--bg-hover)] transition-colors group disabled:opacity-50"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[var(--brand-green-10)] flex items-center justify-center">
+                {isChangingDir ? (
+                  <RefreshCw className="w-4.5 h-4.5 text-[var(--brand-green)] animate-spin" />
+                ) : (
+                  <FolderOpen className="w-4.5 h-4.5 text-[var(--brand-green)]" />
+                )}
+              </div>
+              <div className="text-left">
+                <p className="fs-sm font-medium text-[var(--text-primary)]">{t('dataDir.changeDir')}</p>
+                <p className="fs-xs text-[var(--text-muted)] mt-0.5">{t('dataDir.changeDirDesc')}</p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors" />
+          </button>
+          {/* 打开日志文件夹 */}
+          <button
+            onClick={handleOpenLogsFolder}
+            className="w-full flex items-center justify-between p-4 hover:bg-[var(--bg-hover)] transition-colors group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[var(--brand-green-10)] flex items-center justify-center">
+                <History className="w-4.5 h-4.5 text-[var(--brand-green)]" />
+              </div>
+              <div className="text-left">
+                <p className="fs-sm font-medium text-[var(--text-primary)]">{t('dataDir.viewLogs')}</p>
+                <p className="fs-xs text-[var(--text-muted)] mt-0.5">{t('dataDir.viewLogsDesc')}</p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors" />
+          </button>
+          {/* 清空本地数据 */}
+          <button
+            onClick={handleClearData}
+            disabled={isClearing}
+            className="w-full flex items-center justify-between p-4 hover:bg-[var(--bg-hover)] rounded-b-2xl transition-colors group disabled:opacity-50"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[var(--color-danger)]/10 flex items-center justify-center">
+                {isClearing ? (
+                  <RefreshCw className="w-4.5 h-4.5 text-[var(--color-danger)] animate-spin" />
+                ) : (
+                  <Trash2 className="w-4.5 h-4.5 text-[var(--color-danger)]" />
+                )}
+              </div>
+              <div className="text-left">
+                <p className="fs-sm font-medium text-[var(--text-primary)]">{t('dataDir.clearData')}</p>
+                <p className="fs-xs text-[var(--text-muted)] mt-0.5">{t('dataDir.clearDataDesc')}</p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors" />
+          </button>
+        </div>
+      </div>
+
+      <ClearLocalDataDialog
+        isOpen={clearDialogOpen}
+        items={clearableItems}
+        selectedIds={selectedClearItemIds}
+        isClearing={isClearing}
+        onToggleItem={toggleClearItem}
+        onCancel={() => setClearDialogOpen(false)}
+        onConfirm={executeClearData}
+      />
+
+    </div>
+  );
+}
+
+// 中间省略可以同时保留盘符、目录层级和配置文件名，用户仍可通过 title 查看完整路径。
+function shortenPathMiddle(path: string, maxLength = 54): string {
+  if (path.length <= maxLength) {
+    return path;
+  }
+
+  const visibleLength = maxLength - 3;
+  const leftLength = Math.ceil(visibleLength * 0.45);
+  const rightLength = visibleLength - leftLength;
+  return `${path.slice(0, leftLength)}...${path.slice(-rightLength)}`;
+}
+
+function SearchEngineSettings() {
+  const { t } = useTranslation('settings');
+  const [searchEngine, setSearchEngine] = useState<SearchEngine>(() => getStoredSearchEngine());
+
+  useEffect(() => {
+    const handleSearchEngineChange = (event: Event) => {
+      const nextEngine = (event as CustomEvent<SearchEngine>).detail;
+      setSearchEngine(nextEngine);
+    };
+
+    window.addEventListener(SEARCH_ENGINE_CHANGED_EVENT, handleSearchEngineChange);
+    return () => window.removeEventListener(SEARCH_ENGINE_CHANGED_EVENT, handleSearchEngineChange);
+  }, []);
+
+  const handleChange = (engine: SearchEngine) => {
+    setSearchEngine(engine);
+    setStoredSearchEngine(engine);
+  };
+
+  return (
+    <div className="flex items-center justify-between pt-4 border-t border-[var(--border-color)]">
+      <div>
+        <p className="fs-sm font-medium text-[var(--text-primary)] flex items-center gap-1.5">
+          <Search className="w-4 h-4 text-[var(--text-muted)]" />
+          {t('searchEngine.label')}
+        </p>
+        <p className="fs-xs text-[var(--text-muted)] mt-1">
+          {t('searchEngine.desc')}
+        </p>
+      </div>
+      <Select<SearchEngine>
+        value={searchEngine}
+        options={SEARCH_ENGINE_OPTIONS}
+        onChange={handleChange}
+        widthClass="w-32"
+      />
+    </div>
+  );
+}

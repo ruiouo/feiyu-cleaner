@@ -1,0 +1,210 @@
+/* ============================================================================
+   CSS 变量 —— 深海蓝主题（肥鱼优化）
+   设计理念：
+   - 明亮优先：浅色是默认主题，底色是一片很淡的"海面雾蓝"，不是灰白，也不是黑
+   - 深海蓝只用在**该被看见的地方**：主按钮、选中态、进度、链接
+   - 文字用偏藏青的近黑（#0C2035），比纯黑柔和，压在蓝底上不发灰
+   - 层级靠"蓝的深浅"而不是投影 —— 深海的感觉来自明度差，不是阴影
+   ⚠️ 变量名保留 --brand-green 等原命名：全项目 428 处引用这些名字，
+      改值不改名，避免一次改动扩散到 54 个文件。
+   ============================================================================ */
+:root, .light {
+  /* ===== 品牌色（深海蓝） ===== */
+  --brand-green: #1B6FD6;           /* 深海蓝：主按钮与强调 */
+  --brand-green-hover: #1558AE;     /* 悬停：压深一档，与浅底拉开 */
+  --brand-green-10: rgba(27, 111, 214, 0.1);
+  --brand-green-20: rgba(27, 111, 214, 0.2);
+
+  /* ===== 背景色 =====
+     --bg-main 用带蓝调的雾面白而不是 #F5F5F5：
+     灰底会让深海蓝发脏，蓝底反而让蓝更透气。 */
+  --bg-main: #EAF2FB;               /* 海面雾蓝：主背景 */
+  --bg-card: #FFFFFF;               /* 卡片：纯白，浮在雾蓝之上 */
+  --bg-elevated: #FFFFFF;           /* 悬浮元素 */
+  /* AI 助手气泡：带蓝调的淡墨洗，在白卡与玻璃面上都读得出边界 */
+  --ai-bubble-bg: rgba(27, 111, 214, 0.07);
+  --bg-hover: #F2F7FD;              /* 悬停：比底色提亮一点点 */
+  --bg-active: #E2EDF9;             /* 激活：比底色压深一档 */
+  --bg-input: #FFFFFF;
+  --bg-switch: #C3D4E6;             /* 关闭态开关：海雾灰蓝 */
+
+  /* 兼容旧变量名 */
+  --bg-base: var(--bg-main);
+
+  /* ===== 文字色（偏藏青的近黑，不用纯黑） ===== */
+  --text-primary: #0C2035;
+  --text-secondary: #2A4258;
+  --text-muted: #5A7285;
+  --text-faint: #93A7B8;
+
+  /* 兼容旧变量名 */
+  --fg-primary: var(--text-primary);
+  --fg-secondary: var(--text-secondary);
+  --fg-muted: var(--text-muted);
+  --fg-faint: var(--text-faint);
+
+  /* ===== 边框色（蓝调，不是中性灰） ===== */
+  --border-color: #DCE8F4;
+  --border-muted: #EDF3FA;
+
+  /* 兼容旧变量名 */
+  --border-default: var(--border-color);
+
+  /* ===== 状态色 =====
+     成功保留了偏青的绿（深海里的磷光色），和主蓝不打架；
+     危险不用正红，用偏珊瑚的红，压在蓝底上不刺眼。 */
+  --color-success: #12A67A;
+  --color-warning: #E79323;
+  --color-danger: #E24E52;
+  --color-info: #1B6FD6;
+
+  /* 危险目录的占比条与描边（明暗各一份，不依赖 dark: 变体） */
+  --hotspot-danger-fill: rgba(226, 78, 82, 0.28);
+  --hotspot-danger-border: rgba(226, 78, 82, 0.34);
+
+  /* 信息类提示条 */
+  --notice-info-fill: rgba(27, 111, 214, 0.09);
+  --notice-info-text: #1558AE;
+  /* 空状态底板（"浅色版舱窗"）：比卡片底深一档的淡蓝，
+     浅色主题要的是"凹进去"，不是"更暗" —— 再暗就成了深色块。 */
+  --empty-surface-from: #E4EFFB;
+  --empty-surface-to: #EFF6FE;
+  --empty-inset-shadow: inset 0 2px 6px rgba(12, 32, 53, 0.06);
+
+  /* 兼容旧变量名 */
+  --accent-primary: var(--brand-green);
+  --accent-primary-hover: var(--brand-green-hover);
+  --accent-success: var(--color-success);
+  --accent-warning: var(--color-warning);
+  --accent-danger: var(--color-danger);
+
+  /* ===== 滚动条 ===== */
+  --scrollbar-track: #EAF2FB;
+  --scrollbar-thumb: #C3D4E6;
+  --scrollbar-thumb-hover: #93A7B8;
+
+  /* ===== 字体与字号阶梯 =====
+     中文放前面（MiSans → 雅黑），西文居后（Inter → Segoe）：
+     反过来会出现"中文粗、西文细"的割裂感，因为它们不在同一族的视觉重量上。
+     MiSans 是本机已有的现代中文字体，字形比雅黑更中性，数字接近等宽，
+     在一堆容量数字（62.89 GB / 36/40）里对齐得更整齐。 */
+  --font-sans: 'MiSans', 'Microsoft YaHei UI', 'Microsoft YaHei', Inter,
+    'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Cascadia Mono', 'SF Mono', Consolas, 'Courier New', monospace;
+
+  /* 字号阶梯：只保留 5 级 + 1 个超大数字档。
+     级差 1.08~1.37（小级密、大级疏）是印刷排版的标准节奏 ——
+     相邻两级只差 1px 时，读的人分不出谁是标题谁是正文，眼睛没有落脚点。
+
+     2026-11 整体上调一级：原来 xs=12.5 / sm=14 是按 1100px 的窄窗口配的，
+     换成 1340px 的窗口后，同样的字号在更宽的行里显得又小又稀。
+     现在 xs=13.5 / sm=15，正文能撑住 1200px 以上的行宽。 */
+  --text-2xs: 12px;
+  --text-xs: 13.5px;
+  --text-sm: 15px;
+  --text-md: 17px;
+  --text-lg: 20px;
+  --text-xl: 26px;
+
+  /* 行高：中文没有西文的升降部缓冲，正文要给到 1.6 才不憋。
+     标题 1.3、大数字 1.05（数字不需要行高）。 */
+  --leading-tight: 1.3;
+  --leading-body: 1.6;
+  --leading-number: 1.05;
+
+  /* 字重只用三档。中文在 700 上会糊成一团（雅黑/MiSans 的粗体是机械加粗），
+     600 已经足够建立层级。 */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* 用户可调的字号偏移（设置页里那三项），保留原有语义 */
+  --font-size-offset: 0px;
+  --base-font-size: 14px;
+  --base-line-height: var(--leading-body);
+
+  font-family: var(--font-sans);
+  font-size: calc(var(--base-font-size) + var(--font-size-offset));
+  line-height: var(--base-line-height);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* 中文字距默认偏紧，给 0.01em 让密排的正文松一口气 */
+  letter-spacing: 0.01em;
+}
+
+/* ============================================================================
+   CSS 变量 —— 深海主题（深色）
+   设计理念：
+   - 不是纯黑，是"深海"：底色偏靛蓝 #0B1A2B，越往上层越亮（卡片 #122337、悬浮 #172C43）
+   - 前景蓝提到 #4A9BF0 —— 深底上如果还用 #1B6FD6 会发闷、按钮像陷进去
+   - 文字用偏蓝白 #E3EDF8，不用纯白：大面积纯白在深蓝上会"发光"
+   ============================================================================ */
+.dark {
+  /* ===== 品牌色 ===== */
+  --brand-green: #4A9BF0;
+  --brand-green-hover: #6FB4FF;
+  --brand-green-10: rgba(74, 155, 240, 0.16);
+  --brand-green-20: rgba(74, 155, 240, 0.26);
+
+  /* ===== 背景色：四层明度阶梯 ===== */
+  --bg-main: #12293F;
+  --bg-card: #1A3350;
+  --bg-elevated: #1E3A59;
+  --ai-bubble-bg: rgba(255, 255, 255, 0.07);
+  --bg-hover: #24425F;
+  --bg-active: #2A4E70;
+  --bg-input: #1E3A59;
+  --bg-switch: #3E5D7A;
+
+  /* 兼容旧变量名 */
+  --bg-base: var(--bg-main);
+
+  /* ===== 文字色 ===== */
+  --text-primary: #E3EDF8;
+  --text-secondary: #B9CCDF;
+  --text-muted: #A7BACD;
+  --text-faint: #7C93A9;
+
+  /* 兼容旧变量名 */
+  --fg-primary: var(--text-primary);
+  --fg-secondary: var(--text-secondary);
+  --fg-muted: var(--text-muted);
+  --fg-faint: var(--text-faint);
+
+  /* ===== 边框色 ===== */
+  --border-color: #2A4763;
+  --border-muted: #213A52;
+
+  /* 兼容旧变量名 */
+  --border-default: var(--border-color);
+
+  /* ===== 状态色（深底上统一提亮一档） ===== */
+  --color-success: #2FBF92;
+  --color-warning: #E7A63F;
+  --color-danger: #E85F64;
+  --color-info: #6FB4FF;
+
+  --hotspot-danger-fill: rgba(232, 95, 100, 0.26);
+  --hotspot-danger-border: rgba(232, 95, 100, 0.32);
+
+  --notice-info-fill: rgba(111, 180, 255, 0.14);
+  --notice-info-text: #9CCBFF;
+  /* 空状态底板（深海舱窗）：深色主题下必须比卡片暗才读得出层次。 */
+  --empty-surface-from: rgba(5, 17, 31, 0.66);
+  --empty-surface-to: rgba(9, 27, 47, 0.38);
+  --empty-inset-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.34);
+
+  /* 兼容旧变量名 */
+  --accent-primary: var(--brand-green);
+  --accent-primary-hover: var(--brand-green-hover);
+  --accent-success: var(--color-success);
+  --accent-warning: var(--color-warning);
+  --accent-danger: var(--color-danger);
+
+  /* ===== 滚动条 ===== */
+  --scrollbar-track: #0F2035;
+  --scrollbar-thumb: #29445F;
+  --scrollbar-thumb-hover: #3A5C7C;
+}

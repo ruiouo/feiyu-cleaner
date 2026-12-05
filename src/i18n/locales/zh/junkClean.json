@@ -1,0 +1,165 @@
+{
+  "title": "清垃圾",
+  "desc": "系统自己攒下的临时文件、缓存、日志、缩略图。你的文档照片一律不动。不用常扫，隔很久没清过再扫就行。",
+  "deepDiscovery": "连别的盘一起扫",
+  "deepDiscoveryTitle": "默认只看系统盘。打开这里会把所有硬盘都扫一遍，第一次扫要等久一点",
+  "cleanBtn": "清掉选中的 ({{count}})",
+  "selectAllDeepTitle": "当前页的分类全部勾上；清理时会带上这些分类的完整扫描结果",
+  "searchQuery": "Windows 文件 {{path}} 可以删除吗",
+  "confirmTitle": "要清掉这些东西了",
+  "confirmDesc": "接下来会删掉 {{count}} 个文件，大约 {{size}}。这些都是会自动重建的缓存和临时文件，删错了重新打开对应软件就会再长出来；回收站、系统缓存这类没法重建的，已经默认没勾。",
+  "confirmAction": "清掉这些",
+  "confirmWarning": "这批都是能自动重建的缓存和临时文件，删了会重新生成。回收站、系统缓存这类删了找不回来的，已经默认没勾。",
+  "scanStages": {
+    "quick": "翻看常见的垃圾位置",
+    "discover": "看看有几块硬盘",
+    "mft": "快速清点文件目录",
+    "path": "整理这些文件在哪",
+    "walkdir": "逐个文件夹细看",
+    "recycle": "检查回收站",
+    "parallel": "各盘和回收站一起看",
+    "merge": "汇总各盘的发现",
+    "filter": "挑出能安全删掉的",
+    "metadata": "看看每个有多大",
+    "result": "整理成一份清单",
+    "summary": "算一下总共能腾多少",
+    "default": "正在准备"
+  },
+  "scanning": {
+    "quickTitle": "正在翻看系统里的垃圾",
+    "deepTitle": "正在把每一块硬盘都翻一遍",
+    "quickBadge": "快速看一眼",
+    "deepBadge": "全盘细查",
+    "starting": "这就开始",
+    "partition": "正在看的盘",
+    "processedRecords": "已经翻过",
+    "candidateFiles": "看着像垃圾的",
+    "elapsed": "已经用了",
+    "preparing": "准备中",
+    "safetyNote": "只碰确定的缓存和临时文件。系统自己的文件、还有你存的东西，一律跳过"
+  },
+  "drives": {
+    "mft": "快速清点",
+    "walkdir": "逐个文件夹看",
+    "mftStats": "分成 {{count}} 段 · 读盘 {{io}} 秒、整理 {{parse}} 秒（同时进行）",
+    "outerStages": "此外还花了",
+    "emitWait": "等界面跟上进度花了 {{time}} 秒"
+  },
+  "deleteProgress": {
+    "preparing": "正在准备清理",
+    "cleaning": "正在删",
+    "processed": "已经处理 {{current}} / {{total}} 个文件",
+    "freed": "已经腾出 {{size}}",
+    "failed": "{{count}} 个没删掉",
+    "speed": "速度 {{speed}}",
+    "doNotClose": "清理的时候别关窗口，删完就能接着用别的功能"
+  },
+  "verification": {
+    "title": "删完了，正在核对最新数字",
+    "desc": "核对在后台进行，你可以先干别的。核对完数字会自己更新。"
+  },
+  "toast": {
+    "stopScanFailed": "没能停下来",
+    "scanStopped": "扫描已停",
+    "scanStoppedDesc": "这次全盘扫描已取消",
+    "listenProgressFailed": "收不到扫描进度了",
+    "listenDeleteProgressFailed": "收不到删除进度了",
+    "cleanDone": "清完了",
+    "cleanDoneDesc": "{{summary}}{{blocked}}{{reboot}}",
+    "blocked": "，另有 {{count}} 个没删掉",
+    "reboot": "，{{count}} 个要等重启后才会删",
+    "refreshing": "，正在后台核对最新数字",
+    "cleanBlocked": "有几个没删掉",
+    "cleanBlockedDesc": "这些文件动不了：{{path}}",
+    "cleanBlockedReboot": "有几个文件被占用，要等重启后再删",
+    "degradedClean": "这份清单已经过期，这次只清理了屏幕上显示的文件。建议重新扫一遍再把整个分类清掉",
+    "noFileCleaned": "什么都没删",
+    "noFileCleanedDesc": "选中的文件跟刚才一样，没有变化",
+    "cleanFailed": "清理没能完成",
+    "refreshFailed": "删完了，但核对失败",
+    "refreshFailedDesc": "最新数字没能同步过来，稍后手动重新扫一次就好。",
+    "logFailed": "删完了，但这次操作没能记进日志",
+    "loadDeepPageFailed": "全盘扫描的结果没能加载出来",
+    "openSearchFailed": "没能打开搜索",
+    "selectAllSkippedTitle": "已跳过 {{count}} 项",
+    "selectAllSkippedDesc": "{{names}} 这几项删了找不回来，要清得自己勾。"
+  },
+  "categories": {
+    "WindowsTemp": {
+      "name": "系统临时文件",
+      "description": "Windows 和软件干活时临时放的草稿纸，用完就没用了"
+    },
+    "SystemCache": {
+      "name": "系统缓存",
+      "description": "Windows 提前准备好的一些数据，删了它自己会重新准备"
+    },
+    "BrowserCache": {
+      "name": "浏览器缓存",
+      "description": "浏览器存下的网页图片和样式。删了不会掉登录状态，只是下次打开网页会慢一点"
+    },
+    "RecycleBin": {
+      "name": "回收站",
+      "description": "你以前删掉、但还占着地方的东西。清空后真的找不回来了"
+    },
+    "WindowsUpdate": {
+      "name": "系统更新安装包",
+      "description": "Windows 更新时下载的安装包，装完之后就没用了"
+    },
+    "DeliveryOptimization": {
+      "name": "更新分发缓存",
+      "description": "Windows 在局域网里帮别人下载更新时留下的缓存，删了会自己重建"
+    },
+    "WindowsDefenderCache": {
+      "name": "Defender 防病毒缓存",
+      "description": "杀毒软件留下的日志和临时文件，删了会自动重建，不影响防护"
+    },
+    "ThumbnailCache": {
+      "name": "缩略图缓存",
+      "description": "文件夹里图片和视频的小预览图，删了会重新生成（第一次打开会稍慢）"
+    },
+    "LogFiles": {
+      "name": "日志文件",
+      "description": "系统和软件记的流水账，出问题时才有用。平时删掉不影响使用"
+    },
+    "MemoryDump": {
+      "name": "崩溃转储文件",
+      "description": "系统蓝屏时留下的内存快照，往往很大。不打算找人排查就可以删"
+    },
+    "OldWindowsInstallation": {
+      "name": "上一版系统",
+      "description": "系统升级后留下的旧版本，删掉就没法一键退回去了"
+    },
+    "AppCache": {
+      "name": "软件缓存",
+      "description": "各种软件自己攒的缓存文件，删了它们会重新攒"
+    },
+    "FontCache": {
+      "name": "字体缓存",
+      "description": "让文字显示更快的缓存，删了会自动重建"
+    },
+    "WindowsErrorReports": {
+      "name": "错误报告",
+      "description": "系统或软件崩溃时攒下的报告，一般只有开发者会看"
+    },
+    "InstallerTemp": {
+      "name": "安装临时文件",
+      "description": "装软件过程中产生的临时文件，装完就没用了"
+    },
+    "ClipboardCache": {
+      "name": "剪贴板历史",
+      "description": "复制过的东西留下的记录，删了不影响以后复制粘贴"
+    },
+    "ShaderCache": {
+      "name": "显卡着色器缓存",
+      "description": "游戏和软件提前编译好的画面数据。删了第一次进游戏会稍慢，之后恢复正常"
+    },
+    "ThirdPartyAppCache": {
+      "name": "其他软件缓存",
+      "description": "Discord、Teams、网易云这类软件的可重建缓存，删了它们会自己再生成"
+    }
+  },
+  "emptyTitle": "没找到能清的东西",
+  "emptyDesc": "常见的临时文件、缓存和日志都挺干净，这台机器养得不错。",
+  "idleTitle": "还没开始扫",
+  "idleDesc": "点「开始扫描」，我先看看有哪些缓存、临时文件和日志可以清掉。"
+}

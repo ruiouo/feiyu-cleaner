@@ -1,0 +1,11 @@
+{
+  "splashSlogan": "肥魚清理 · 讓磁碟鬆口氣",
+  "windowSettings": "設置",
+  "windowMinimize": "最小化",
+  "windowMaximize": "最大化",
+  "windowRestore": "還原",
+  "errorBoundaryTitle": "介面出了點狀況",
+  "errorBoundaryDesc": "某個部分沒能正常顯示。點下面的按鈕重新載入就好，你的檔案和設定都不會受影響。",
+  "errorBoundaryReload": "重新載入",
+  "errorBoundaryDetails": "技術細節"
+}

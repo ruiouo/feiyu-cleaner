@@ -1,0 +1,791 @@
+/* ============================================================================
+   肥鱼主题层 —— 深海蓝 · 明亮版（2026-11-12）
+
+   为什么单独开一个文件放最后，而不是改进 variables.css / layout.css：
+   那些文件是项目原有的骨架，被 50+ 个组件和 400+ 处引用依赖。
+   直接在原文件里改值，一处改错会扩散到整屏；放在最后覆盖，语义是
+   「肥鱼在这一层重新定调」，出问题整份删掉就回到默认外观。
+
+   设计依据（Linear 的层级手法，只用技法不用它的紫）：
+   1. 边框半透明化 —— 实色灰边框会把界面切成一块块表格，改成很淡的蓝才读作"层面"
+   2. 层级靠明度差 + 极轻投影，不靠重投影。重投影在浅色下会显脏
+   3. 强调色只给「可以点的」与「当前所在」，别处一律中性
+   4. 动态效果克制：只让背景和激活态动，内容区一动不动
+   ============================================================================ */
+
+/* ---------------------------------------------------------------------------
+   1. 全局观感：把深海蓝推到「明亮但有水感」
+   --------------------------------------------------------------------------- */
+/* 只写 .light，不能写 :root。
+   :root 匹配的是 <html>，而 <html> 在深色下带的是 class="dark glass" ——
+   :root 与 .dark 优先级相同（都是 0,1,0），本文件又在 variables.css 之后加载，
+   于是 :root 这一段会把原 .dark 段定义的每一个变量都顶成浅色值：
+   --brand-green 在深色下变成 #1468CE（该亮的是 #4A9BF0），
+   空状态底板更是直接变成浅蓝白板配浅色字，正文几乎看不见（实测坐实）。
+   主题变量只认 class，不认 :root；未设主题时由 variables.css 的 :root 兜底。 */
+.light {
+  /* 主背景不是纯白也不是灰白，是日照之下很浅的一层海雾蓝。
+     比原来的 #EAF2FB 更偏青一点点（色相 205→200），和白卡片拉得开。 */
+  --bg-main: #E8F1FA;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+
+  /* 边框：从 #DCE8F4 提到半透明蓝。
+     半透明的好处是它压在渐变上会自己"融进去"，不会像实色线那样浮在表面。 */
+  --border-color: rgba(24, 78, 138, 0.13);
+  --border-muted: rgba(24, 78, 138, 0.07);
+
+  /* 空状态底板：原来是"凹进去的深蓝"，改成"浅蓝玻璃"。
+     明亮主题里再用深底会显脏 —— 用户明确说"太暗"，凹坑感留在投影里就够了。 */
+  --empty-surface-from: rgba(255, 255, 255, 0.72);
+  --empty-surface-to: rgba(226, 240, 253, 0.55);
+  --empty-inset-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(16, 58, 105, 0.04);
+
+  /* 深海蓝的"沉"只出现在能被点的地方 */
+  --brand-green: #1468CE;
+  --brand-green-hover: #0F55AC;
+  --brand-green-10: rgba(20, 104, 206, 0.10);
+  --brand-green-20: rgba(20, 104, 206, 0.20);
+
+  /* 卡片投影阶梯：三档，越小越轻。浅色主题下投影只用来"托起来 1px" */
+  --fish-shadow-1: 0 1px 2px rgba(16, 58, 105, 0.05),
+    0 1px 1px rgba(16, 58, 105, 0.03);
+  --fish-shadow-2: 0 2px 6px rgba(16, 58, 105, 0.06),
+    0 1px 2px rgba(16, 58, 105, 0.04);
+  --fish-shadow-3: 0 12px 32px -12px rgba(16, 58, 105, 0.18),
+    0 2px 8px -2px rgba(16, 58, 105, 0.06);
+
+  /* 高光边：模拟水面反光，只在卡片顶边出现 1px */
+  --fish-top-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.dark {
+  /* 深色仍保留但整体提亮一档（原来 #12293F 偏闷）。
+     上面 .light 段定义的每一项，这里都要有对应的一份 ——
+     少一项就会漏成浅色值（漏 --empty-surface-* 时就是浅底配浅字）。 */
+  --bg-main: #10263C;
+  --bg-card: #17324E;
+  --bg-elevated: #1C3A58;
+  --border-color: rgba(150, 196, 240, 0.16);
+  --border-muted: rgba(150, 196, 240, 0.09);
+
+  /* 深色下强调色要往亮里走：浅色主题那个 #1468CE 压在深蓝上读作"泥" */
+  --brand-green: #4A9BF0;
+  --brand-green-hover: #6FB2F5;
+  --brand-green-10: rgba(74, 155, 240, 0.12);
+  --brand-green-20: rgba(74, 155, 240, 0.22);
+
+  /* 空状态底板：深色下是"暗下去的一格"，不是"亮起来的一格" */
+  --empty-surface-from: rgba(5, 17, 31, 0.66);
+  --empty-surface-to: rgba(9, 27, 47, 0.38);
+  --empty-inset-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.34);
+
+  --fish-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --fish-shadow-2: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --fish-shadow-3: 0 16px 40px -14px rgba(0, 0, 0, 0.55);
+  --fish-top-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+/* ---------------------------------------------------------------------------
+   3. 顶栏：从一条白带改成"海面上的一条光带"
+   --------------------------------------------------------------------------- */
+.glass-header-bottom,
+.dashboard-header {
+  backdrop-filter: blur(14px) saturate(140%);
+}
+
+.dashboard-header {
+  background-image: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.96),
+    rgba(246, 251, 255, 0.86)
+  );
+  border-bottom: 1px solid var(--border-muted);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.dark .dashboard-header {
+  background-image: linear-gradient(
+    to bottom,
+    rgba(23, 50, 78, 0.96),
+    rgba(18, 42, 66, 0.9)
+  );
+}
+
+/* 顶栏那道磁盘进度条：加一层内阴影当"水槽"，填充色自带渐变，
+   让它读作一根真的量具而不是一条色块。 */
+.dashboard-header [class*='rounded-full'][class*='h-2'],
+.dashboard-header [class*='h-2'][class*='overflow-hidden'] {
+  background-color: rgba(24, 78, 138, 0.10);
+  box-shadow: inset 0 1px 2px rgba(24, 78, 138, 0.10);
+}
+
+/* ---------------------------------------------------------------------------
+   4. 模块卡：把"白盒子"改成"浮在水面上的玻璃片"
+   --------------------------------------------------------------------------- */
+.module-card {
+  border: 1px solid var(--border-muted);
+  border-radius: 16px;
+  box-shadow: var(--fish-shadow-2), var(--fish-top-highlight);
+  transition:
+    box-shadow 220ms ease,
+    border-color 220ms ease,
+    transform 220ms ease;
+}
+
+/* 页面模式（sidebar / pages 布局）下卡片是整屏的容器，不该有"悬停浮起"的暗示 ——
+   它不会因为鼠标移上去就发生什么，浮起会误导。只保留静态层级。 */
+.module-card--page {
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+/* 卡片模式（cards 布局）下才做悬停反馈 */
+.module-card:not(.module-card--page):hover {
+  border-color: rgba(20, 104, 206, 0.20);
+  box-shadow: var(--fish-shadow-3), var(--fish-top-highlight);
+  transform: translateY(-1px);
+}
+
+/* 卡片头部的图标底板：给它一点"水光"——左上亮、右下略深 */
+.module-card [class*='rounded-2xl'][class*='h-14'] {
+  background-image: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.55),
+    rgba(20, 104, 206, 0.06)
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(20, 104, 206, 0.12),
+    0 1px 2px rgba(20, 104, 206, 0.07);
+}
+
+/* 模块标题：中文在 600 已经够重，这里只把字距收紧一点点，
+   16px 的中文加 0.01em 会显散。 */
+.module-card h3 {
+  letter-spacing: -0.005em;
+}
+
+/* ---------------------------------------------------------------------------
+   5. 空状态：最大的一块面积，决定整屏"高不高级"
+   --------------------------------------------------------------------------- */
+.empty-state--outlined {
+  /* 虚线 → 极淡的实线。虚线在明亮界面里会读作"占位符没填"，
+     实线读作"这是一块准备好的区域"，后者更像成品。
+     颜色不写死：深色下 rgba(20,104,206,.13) 糊在深蓝上等于没有。 */
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--brand-green) 18%, transparent);
+}
+
+/* 底板必须跟着主题变量走。
+   这里最初把颜色写成了字面量（rgba(255,255,255,.72) → rgba(223,238,252,.62)），
+   结果深色主题下是一块浅蓝白板，而文字颜色跟着深色变浅了 ——
+   深底浅字变成浅底浅字，说明文字几乎看不见（截图实测）。
+   layout.css 本来就用 var(--empty-surface-from/-to)，
+   深浅两套各自在 variables.css 定义，我这里只补一层"顶部光"和投影。 */
+.empty-state--surface {
+  background-image:
+    radial-gradient(
+      120% 90% at 50% -30%,
+      rgba(255, 255, 255, 0.55) 0%,
+      rgba(255, 255, 255, 0) 60%
+    ),
+    linear-gradient(
+      165deg,
+      var(--empty-surface-from),
+      var(--empty-surface-to)
+    );
+  box-shadow: var(--fish-shadow-1);
+}
+
+/* 深色下那层"顶部光"要弱得多：白色 55% 压在深蓝上会糊成一片灰雾 */
+.dark .empty-state--surface {
+  background-image:
+    radial-gradient(
+      120% 90% at 50% -30%,
+      rgba(255, 255, 255, 0.06) 0%,
+      rgba(255, 255, 255, 0) 60%
+    ),
+    linear-gradient(
+      165deg,
+      var(--empty-surface-from),
+      var(--empty-surface-to)
+    );
+}
+
+/* 空状态里的鱼：给一点"游动"的呼吸感。
+   只有空状态会长时间停留，动效在这儿不会被当成卡顿；
+   内容区（列表、数字）一律不动，那里动会干扰读数。 */
+.empty-state img {
+  animation: fish-float 5.2s ease-in-out infinite;
+  filter: drop-shadow(0 8px 16px rgba(20, 104, 206, 0.16));
+}
+
+/* 深色下投影改成中性黑：蓝色光晕在深蓝底上会读作"发光故障" */
+.dark .empty-state img {
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45));
+}
+
+@keyframes fish-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.2deg);
+  }
+
+  50% {
+    transform: translateY(-7px) rotate(1.2deg);
+  }
+}
+
+/* 空状态标题：把字号提一档、字距收紧，和下面的说明拉开层级 */
+.empty-state .fs-md {
+  letter-spacing: -0.01em;
+}
+
+/* ---------------------------------------------------------------------------
+   6. 按钮：主按钮给一道自上而下的光，次按钮只留边框
+   --------------------------------------------------------------------------- */
+button[class*='bg-[var(--brand-green)]'],
+.btn-primary {
+  background-image: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.16),
+    rgba(255, 255, 255, 0)
+  );
+  box-shadow:
+    0 1px 2px rgba(20, 104, 206, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  transition:
+    box-shadow 160ms ease,
+    transform 160ms ease,
+    filter 160ms ease;
+}
+
+button[class*='bg-[var(--brand-green)]']:hover:not(:disabled),
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    0 3px 10px -2px rgba(20, 104, 206, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+button[class*='bg-[var(--brand-green)]']:active:not(:disabled),
+.btn-primary:active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow:
+    0 1px 2px rgba(20, 104, 206, 0.28),
+    inset 0 2px 4px rgba(10, 58, 118, 0.18);
+}
+
+/* ---------------------------------------------------------------------------
+   7. 海洋背景：浅色主题下要"淡到几乎看不见，但一直在动"
+   --------------------------------------------------------------------------- */
+.ocean-backdrop__glow {
+  /* 浅色下光斑过强会变成果冻，压到 40% 强度 */
+  opacity: 0.4;
+}
+
+.dark .ocean-backdrop__glow {
+  opacity: 0.85;
+}
+
+/* 水下微粒：浅色主题里它们容易变成"屏幕上的灰点"，
+   改成白色小点（像气泡）才说得通。 */
+.ocean-backdrop__mote {
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.8);
+  opacity: 0.55;
+}
+
+.dark .ocean-backdrop__mote {
+  background: rgba(150, 200, 255, 0.5);
+  box-shadow: 0 0 6px rgba(120, 180, 250, 0.5);
+  opacity: 0.5;
+}
+
+/* ---------------------------------------------------------------------------
+   8. 可访问性：用户要求减少动效时，所有动画一律停下
+   --------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .empty-state img {
+    animation: none;
+  }
+
+.module-card {
+    transition: none;
+  }
+
+  .module-card:not(.module-card--page):hover {
+    transform: none;
+  }
+}
+
+/* ============================================================================
+   9. 驾驶舱主面板（CockpitHeader.tsx）
+   ----------------------------------------------------------------------------
+   替代旧的那条 40px 细高顶栏。三段横向排列：
+     左 = 吉祥物 + 问候 + 评分    中 = 每块盘一张小卡    右 = 动作
+   宽屏下三段并排；窄屏（<980px）自动折成两行，盘卡换行到第二排。
+   面板本身用"比背景亮一档的白" + 极轻投影，不用渐变，避免和底部动态背景抢戏。
+   ============================================================================ */
+.cockpit {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  /* 收紧（用户反馈「界面有些太大」）。原 16px 22px。
+     这条 + 标签条 + 标题栏三块固定区原来吃掉 216px，1210x815 的窗口里
+     只剩 599px 给内容（26.5% 被固定 UI 占掉）—— 用户说的「太大」
+     其实不是窗口大，是固定部分太占地方、内容区显得挤。
+     往下压到 11px 后整条 115 → 100px 左右，多让出一行列表的高度。 */
+  padding: 11px 20px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border-color);
+  box-shadow: var(--fish-shadow-1);
+  /* 不换行。三块盘改成 basis:0 均分之后，这一条的宽度需求比原来大，
+     而 flex-wrap:wrap 的默认行为是「放不下就把最后一栏整体挪到下一行」——
+     结果回收区按钮和小分被挤到吉祥物下面横了一整行，看起来像排版坏了。
+     正确的是让中间那栏（drives）去吸掉剩余空间，两边固定。 */
+  flex-wrap: nowrap;
+}
+
+/* ---- 左：吉祥物 + 问候 + 评分 ---- */
+.cockpit__intro {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.cockpit__mascot-wrap {
+  flex: 0 0 auto;
+  /* 76 → 60：这是整条里最高的元素，它决定驾驶舱的净高。
+     吉祥物只是氛围，压小之后整条跟着矮 16px，而它本身的辨识度不受影响。 */
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(160deg, #FFFFFF 0%, #DCEBFB 100%);
+  box-shadow: 0 0 0 1px var(--border-color), var(--fish-shadow-2);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.cockpit__mascot {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+  animation: fish-float 5.2s ease-in-out infinite;
+}
+
+.cockpit__intro-text {
+  min-width: 0;
+}
+
+.cockpit__greeting {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  line-height: var(--leading-tight);
+}
+
+.cockpit__headline {
+  margin: 3px 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 20em;
+}
+
+/* ---- 中：每块盘一张小卡 ---- */
+.cockpit__drives {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  /* basis:0 才是真正「吸掉剩余空间」：basis:auto 时它先按自身内容宽度占位，
+     内容一宽就把右栏顶走换行。 */
+  flex: 1 1 0;
+  min-width: 0;
+  /* 不换行：三块盘必须并排。
+     用 flex-basis:150px + wrap 时，1280 宽的窗口只放得下两块，
+     第三块（E 盘）掉到第二行、刷新按钮被挤到它右边独自悬着 ——
+     截图里就是"2+1"，看起来像漏了一块盘。改成 basis:0 均分，
+     谁窄就一起窄，永远同一行。 */
+  flex-wrap: nowrap;
+}
+
+.cockpit__drive {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  /* 7px 10px + gap 4：盘卡内部再压一档，三块卡并排时不再显得厚重 */
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: var(--bg-hover);
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.cockpit__drive:hover {
+  background: var(--bg-active);
+  transform: translateY(-1px);
+}
+
+/* 选中态靠边框和底色区分，不用投影 —— 一排三块卡都带投影会显脏 */
+.cockpit__drive.is-active {
+  border-color: var(--brand-green);
+  background: var(--brand-green-10);
+}
+
+.cockpit__drive.is-loading {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+}
+
+.cockpit__drive-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cockpit__drive-letter {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* 底部一行只放「还剩多少」。
+   卷标（Acer / Data / 新加卷）原本也在这儿，但三块盘并排后每块只有 140px 上下，
+   它必然被截成「A...」「新.」这种残片 —— 比不显示更难认。
+   所以卷标只放进按钮的 title（悬浮可看全），卡面上不占位。 */
+.cockpit__drive-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cockpit__drive-pct {
+  margin-left: auto;
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+}
+
+.cockpit__drive.is-warn .cockpit__drive-pct { color: var(--color-warning); }
+.cockpit__drive.is-danger .cockpit__drive-pct { color: var(--color-danger); }
+
+.cockpit__drive-bar {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-muted);
+  overflow: hidden;
+}
+
+.cockpit__drive-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand-green);
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cockpit__drive.is-warn .cockpit__drive-bar-fill { background: var(--color-warning); }
+.cockpit__drive.is-danger .cockpit__drive-bar-fill { background: var(--color-danger); }
+
+.cockpit__drive-free {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+}
+
+.cockpit__refresh {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease;
+}
+
+.cockpit__refresh:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.cockpit__refresh:disabled { opacity: 0.55; cursor: default; }
+
+.cockpit__refresh-icon { width: 14px; height: 14px; }
+
+.cockpit__refresh-icon.is-spinning { animation: fish-spin 0.9s linear infinite; }
+
+/* ---- 右：动作 ---- */
+.cockpit__actions {
+  display: flex;
+  flex-direction: column;
+  /* 靠右、各自按内容宽度。
+     align-items:stretch 会让「回收区」按钮被撑成和小分那一排一样宽（约 260px），
+     一个只有四个字的按钮横成一条，看起来像误把整块拖宽了。 */
+  align-items: flex-end;
+  gap: 7px;
+  flex: 0 0 auto;
+}
+
+.cockpit__cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 18px;
+  border-radius: 11px;
+  border: none;
+  background: var(--brand-green);
+  color: #fff;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--brand-green) 55%, transparent);
+  transition: background 0.16s ease, transform 0.12s ease;
+}
+
+.cockpit__cta:hover { background: var(--brand-green-hover); }
+.cockpit__cta:active { transform: scale(0.98); }
+
+.cockpit__cta--stop {
+  background: var(--color-danger);
+  box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--color-danger) 55%, transparent);
+}
+
+.cockpit__cta--stop:hover { background: color-mix(in srgb, var(--color-danger) 86%, #000); }
+
+.cockpit__cta-icon { width: 15px; height: 15px; }
+
+@media (max-width: 980px) {
+  /* 窄屏反过来：单行放不下，必须允许换行，盘卡整行铺开排到最下面 */
+  .cockpit { padding: 13px 16px; gap: 14px; flex-wrap: wrap; }
+  .cockpit__drives { flex-basis: 100%; order: 3; }
+  .cockpit__actions { margin-left: auto; }
+  .cockpit__mascot-wrap { width: 60px; height: 60px; border-radius: 18px; }
+}
+
+/* ============================================================================
+   10. 横向功能标签条（TopTabs.tsx）
+   ----------------------------------------------------------------------------
+   顶替旧的左侧那列竖向菜单。整条是"内容之上的一个带子"：
+   底部一条细线把带子和内容分开；当前项靠半透明蓝底 + 深蓝文字 + 一条 2px 下划线表示。
+   滑块（__indicator）是单独一层，只在切换时平移，不做逐个标签的底色动画 —— 后者会闪。
+   ============================================================================ */
+.top-tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border-color);
+  flex: 0 0 auto;
+  /* 66 → 52（原 min-height 66px 是给图标 + 两行文字留的，
+     实际标签只有一行主标题，下面那行 meta 平时是空的，66px 里一半是白边） */
+  min-height: 52px;
+}
+
+.top-tabs__list {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.top-tabs__list::-webkit-scrollbar { display: none; }
+
+.top-tabs__indicator {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  border-radius: 10px;
+  background: var(--brand-green-10);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), width 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------------
+   横向标签条与标签本体
+   --------------------------------------------------------------------------- */
+
+.top-tabs__tab {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 13px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  flex: 0 0 auto;
+  transition: background 0.16s ease;
+}
+
+.top-tabs__tab:hover {
+  background: var(--bg-hover);
+}
+
+/* 选中项的下划线用 ::after 画，不占布局高度。
+   如果用 border-bottom，切换时文字会上下跳 2px。 */
+.top-tabs__tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--brand-green);
+  animation: fish-tab-underline 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.top-tabs__tab-icon-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+}
+
+.top-tabs__tab-icon {
+  width: 17px;
+  height: 17px;
+  color: var(--text-muted);
+  transition: color 0.16s ease;
+}
+
+.top-tabs__tab.is-active .top-tabs__tab-icon {
+  color: var(--brand-green);
+}
+
+/* 扫描中的呼吸点：让「它正在干活」在标签条上也看得见 */
+.top-tabs__tab-pulse {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-info);
+  animation: fish-pulse 1.3s ease-in-out infinite;
+}
+
+.top-tabs__tab-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.top-tabs__tab-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: color 0.16s ease;
+}
+
+.top-tabs__tab.is-active .top-tabs__tab-label {
+  color: var(--brand-green);
+}
+
+.top-tabs__tab-meta {
+  font-size: var(--text-2xs);
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 15em;
+}
+
+@media (max-width: 980px) {
+  .top-tabs {
+    padding: 0 14px;
+    min-height: 58px;
+  }
+  .top-tabs__tab-meta { display: none; }
+}
+
+@keyframes fish-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes fish-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes fish-tab-underline {
+  from { opacity: 0; transform: scaleX(0.3); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+
+/* 内容区：标签条下面这一层上留一点呼吸，否则卡片贴着标签条底边 */
+.module-stage {
+  padding-top: 22px;
+}
+
+/* 回收区按钮（挂在驾驶舱右栏，三种布局都在） */
+.cockpit__trash {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.cockpit__trash:hover {
+  color: var(--brand-green);
+  border-color: var(--brand-green);
+  background: var(--brand-green-10);
+}
+
+.cockpit__trash-icon {
+  width: 14px;
+  height: 14px;
+}

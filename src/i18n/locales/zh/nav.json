@@ -1,0 +1,16 @@
+{
+  "appName": "肥鱼清理",
+  "junkClean": "清垃圾",
+  "junkCleanDesc": "缓存、临时文件、日志。删了会自动重建，你的文件不动。不用常扫，隔很久没清过再扫就行",
+  "bigFiles": "深度清理",
+  "bigFilesDesc": "一个盘一个盘扫，把占地方的东西按软件和文件夹理好，帮你不用的程序整个卸掉",
+  "move": "搬家",
+  "moveDesc": "扫的和深度清理完全一样，同一个盘、同一批东西。区别只在于不删，而是挪到另一个盘：原位置留一个引路牌，程序照旧打得开，随时能搬回来。",
+  "socialClean": "聊天缓存",
+  "socialCleanDesc": "微信、QQ 攒下的图片、视频和文件缓存",
+  "leftovers": "卸载残留",
+  "leftoversDesc": "删掉的软件留下的目录，还有更新时囤下的旧版本",
+  "sidebarLabel": "功能",
+  "trashLabel": "回收区",
+  "trashLabelDesc": "删掉的东西先放这儿，能捡回来"
+}

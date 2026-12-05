@@ -1,0 +1,83 @@
+[package]
+name = "feiyu-cleaner"
+version = "2.39.1"
+description = "肥鱼清理 - 面向普通用户的磁盘清理工具"
+authors = ["ruiouo"]
+edition = "2021"
+license-file = "../LICENSE"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "feiyu_cleaner_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+minisign-verify = "0.2"
+reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
+
+# 文件系统操作
+walkdir = "2"              # 递归遍历目录
+jwalk = "0.8"              # 并行目录遍历（Win11 下缓存 metadata）
+glob = "0.3"               # 通配符路径展开
+# 异步运行时
+tokio = { version = "1", features = ["full"] }
+# 日期时间处理
+chrono = { version = "0.4", features = ["serde"] }
+# Windows系统API
+# tlhelp32api 是为「提权重启」加的：旧进程还没退干净时新实例就起来了，
+# 两个进程抢同一个 WebView2 数据目录，后来那个会被降级成屏幕外的小窗（用户看到白屏）。
+# 现在按进程快照找出「同一个 exe 的旧实例」并等它让位，见 runtime::wait_for_other_instances。
+# wingdi 是给「深度清理显示软件自带图标」加的：ExtractIconExW 拿到 HICON 之后
+# 得用 GetObjectW + GetDIBits 从图标位图里把像素抠出来，这两个都在 wingdi 里。
+winapi = { version = "0.3", features = ["fileapi", "winbase", "handleapi", "errhandlingapi", "sysinfoapi", "processenv", "ioapiset", "winnt", "processthreadsapi", "securitybaseapi", "sddl", "aclapi", "accctrl", "shellapi", "winuser", "stringapiset", "winnls", "winsvc", "dpapi", "wincrypt", "tlhelp32", "wingdi"] }
+# Windows 搜索索引重建（COM 接口），复用 tauri 已引入的 windows crate 版本
+# 注：`Win32_UI_Shell` 曾经开在这里，是为了试 SHFileOperationW 进回收站。
+# 实测该 API 在本进程上下文里同样返回成功却永久删除，已改为自带回收区
+# （`cleaner/local_trash.rs`），不再需要这个 feature。
+windows = { version = "0.61", features = ["Win32_System_Search", "Win32_System_Com", "Win32_Foundation"] }
+# Windows注册表操作
+winreg = "0.55"
+# 错误处理
+thiserror = "1"
+# 日志
+log = "0.4"
+env_logger = "0.11"
+# 并行处理
+rayon = "1.10"
+num_cpus = "1.16"
+tauri-plugin-process = "2.3.1"
+dirs = "6.0.0"
+# 单例模式
+once_cell = "1.19"
+# 注：`trash = "5"` 已移除。它在本机会返回 Ok 却永久删除（回收站里一条不加），
+# 用来兑现「删错了能捡回来」是最坏的失败模式。现在由 `cleaner/local_trash.rs`
+# 自己管一个可验证的回收区，还原与清空都是我们自己写的，行为可测。
+# 正则匹配（卸载残留包名/版本号过滤）
+regex = "1"
+quick-xml = "0.38"
+
+# 开发构建开一级优化。
+#
+# 默认的 dev profile 是 opt-level = 0，扫描、解析这类纯 CPU 代码会慢 4-5 倍
+# （本项目实测：MFT 后处理 686ms → 3377ms）。在 dev 里测性能会得出完全错误的结论，
+# 所以这里只开 1 级：运行时接近 release 的一半以上，编译时间几乎不变。
+[profile.dev]
+opt-level = 1
+# 关闭调试符号：本机 MSVC 14.44 下 cc-rs 会给 C 依赖追加 -Z7，
+# 之后 cl.exe 报 "命令行 error D8050：未能将命令行放入调试记录中" 编不过 ring。
+# 手动执行同一条命令却成功，差别只在生成调试记录的这一步，所以直接不生成。
+# 影响：Rust 侧断点调试退化为行号级；日常开发与打包不受影响。
+debug = 0

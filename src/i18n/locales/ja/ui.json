@@ -1,0 +1,11 @@
+{
+  "splashSlogan": "ふとっちょ魚クリーナー · ディスクを身軽に",
+  "windowSettings": "設定",
+  "windowMinimize": "最小化",
+  "windowMaximize": "最大化",
+  "windowRestore": "元に戻す",
+  "errorBoundaryTitle": "画面の表示に問題が発生しました",
+  "errorBoundaryDesc": "一部が正しく表示できませんでした。下のボタンで再読み込みすれば直ります。ファイルと設定は影響を受けません。",
+  "errorBoundaryReload": "再読み込み",
+  "errorBoundaryDetails": "技術的な詳細"
+}

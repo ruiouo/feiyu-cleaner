@@ -1,0 +1,11 @@
+{
+  "splashSlogan": "Fatfish Cleaner — give your disks some room",
+  "windowSettings": "Settings",
+  "windowMinimize": "Minimize",
+  "windowMaximize": "Maximize",
+  "windowRestore": "Restore",
+  "errorBoundaryTitle": "Something went wrong",
+  "errorBoundaryDesc": "Part of the window could not be displayed. Reloading below should fix it — your files and settings are not affected.",
+  "errorBoundaryReload": "Reload",
+  "errorBoundaryDetails": "Technical details"
+}

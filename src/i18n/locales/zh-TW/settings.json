@@ -1,0 +1,219 @@
+{
+  "title": "設置",
+  "about": {
+    "appInfo": "這是個什麼軟體",
+    "appDescription": "幫你把磁碟騰出地方的小工具",
+    "version": "版本 {{version}}",
+    "portable": "免安裝版",
+    "installer": "安裝版",
+    "systemInfo": "這臺電腦",
+    "loadingSystemInfo": "正在讀…",
+    "operatingSystem": "系統",
+    "architecture": "系統位數",
+    "processor": "處理器",
+    "cpuCores": "核心數",
+    "memory": "內存",
+    "memoryValue": "還空著 {{free}}，一共 {{total}}",
+    "computerName": "電腦名",
+    "currentUser": "當前帳戶",
+    "uptime": "開機多久了",
+    "uptimeValue": "{{days}} 天 {{hours}} 小時 {{minutes}} 分鐘",
+    "systemInfoFailed": "讀不到這臺電腦的信息",
+    "nameSection": "為什麼叫肥魚清理",
+    "nameDescription": "「肥魚」是這條小藍魚的名字 —— 它不慌不忙地把磁碟上的雜物吞掉；「清理」說明它只做這一件事情。我們不做安全衛士、不改系統設置，只幫你把該騰的地方騰出來。"
+  },
+  "close": "關掉設置",
+  "tabs": {
+    "general": "通用",
+    "diskInfo": "硬碟",
+    "guide": "怎麼用",
+    "about": "關於"
+  },
+  "sections": {
+    "general": "常用",
+    "dataManagement": "數據放在哪"
+  },
+  "theme": {
+    "label": "外觀",
+    "desc": "選個看著舒服的",
+    "light": "淺色",
+    "dark": "深色",
+    "system": "跟著系統走"
+  },
+  "language": {
+    "label": "語言",
+    "desc": "界面用哪種語言顯示",
+    "zh": "簡體中文",
+    "zhTW": "繁體中文",
+    "en": "English",
+    "ja": "日本語"
+  },
+  "fontSize": {
+    "label": "字大小",
+    "desc": "覺得字小就調大一點",
+    "standard": "標準",
+    "medium": "大一點",
+    "large": "再大一點",
+    "custom": "自己定",
+    "customLabel": "自己定字號",
+    "customRange": "能填 {{min}} 到 {{max}}px",
+    "customTitle": "自己定字號，{{min}} 到 {{max}}px 之間"
+  },
+  "layout": {
+    "label": "功能怎麼擺",
+    "desc": "決定功能是堆在一頁還是分頁放",
+    "cards": "全放一頁",
+    "cardsDesc": "所有功能都在同一頁，從上往下劃一遍就能看全",
+    "pages": "一次一頁",
+    "pagesDesc": "點菜單換頁，一頁只做一件事",
+    "switchFailed": "沒能換成這種擺法"
+  },
+  "searchEngine": {
+    "label": "搜索用哪個",
+    "desc": "各頁那個搜索按鈕打開哪個搜尋引擎"
+  },
+  "logRetention": {
+    "label": "清理記錄留幾份",
+    "desc": "超過這個數量，最舊的會自動刪掉，能填 1 到 100",
+    "unit": "份",
+    "title": "清理記錄最多留幾份"
+  },
+  "dataDir": {
+    "configLocation": "設置存哪",
+    "webviewData": "界面緩存",
+    "dataLocation": "數據存哪",
+    "loadingPath": "正在讀…",
+    "cannotWrite": "現在這個位置寫不進去。把免安裝包解壓到一個能寫的文件夾裡再打開。",
+    "portableFallbackWarning": "這個文件夾寫不進去（比如解壓到了 Program Files 或者只讀的盤），數據先臨時存到 AppData 裡了。把整個程序文件夾挪到能寫的地方（比如 D:\\肥魚清理），數據就會回來。原本應該存在：{{path}}",
+    "portableReadOnlyBlocked": "程序所在文件夾和 AppData 備用位置都寫不進去。先把程序挪到能寫的地方（比如 D:\\肥魚清理）再用。",
+    "portableRootLabel": "程序所在文件夾",
+    "migrationDone": "舊版本的數據已經遷過來了，原來那份沒刪。",
+    "migrateBtn": "把舊版數據遷過來",
+    "migratingBtn": "正在遷…",
+    "changeDir": "換數據目錄",
+    "changeDirDesc": "挑一個空文件夾專門放清理記錄和緩存，設置文件不會跟著搬",
+    "viewLogs": "看看以前的清理記錄",
+    "viewLogsDesc": "每次清了什麼、刪了哪些文件都在這裡",
+    "clearData": "清掉本地數據",
+    "clearDataDesc": "挑著清理記錄、安裝歷史這些東西，刪了不影響軟體本身",
+    "changeDirSuccess": "數據目錄換好了",
+    "changeDirFailed": "沒能換數據目錄",
+    "clearSuccess": "清乾淨了",
+    "clearSuccessDesc": "刪了 {{files}} 個文件，騰出 {{size}}",
+    "clearFailed": "沒清成",
+    "clearPartial": "清掉一部分",
+    "clearPartialDesc": "{{cleared}} 項清掉了（騰出 {{size}}），{{failed}} 項沒清掉：{{detail}}",
+    "clearAllFailedDesc": "{{count}} 項一項都沒清掉：{{detail}}",
+    "readItemsFailed": "讀不到能清的東西",
+    "noItemsSelected": "一項都沒勾",
+    "migrateSuccess": "舊版數據遷好了",
+    "migrateSuccessDesc": "原來的 AppData 數據沒刪，免安裝版現在優先用程序文件夾裡的那份。",
+    "migrateFailed": "舊版數據沒遷成",
+    "openFailed": "打不開{{label}}"
+  },
+  "clearData": {
+    "title": "清掉本地數據",
+    "subtitle": "只清下面列出的這些，軟體的設置一樣都不動",
+    "warning": "這些都是可以放心清的，不會碰到軟體配置。清完之後軟體會重新認一遍你裝過什麼，下次掃描照常。",
+    "directory": "整個文件夾",
+    "file": "單個文件",
+    "fileCount": "{{count}} 個文件",
+    "summary": "會刪掉 {{count}} 個文件，大約騰出 {{size}}",
+    "cancel": "算了",
+    "confirm": "清吧"
+  },
+  "clearDataItems": {
+    "installHistory": {
+      "label": "安裝歷史",
+      "description": "用來判斷哪些目錄是軟體卸載後留下的。刪了之後軟體會重新記一遍。",
+      "warning": "清掉沒風險，只是「卸載殘留」那一頁的判斷會從頭開始積累。"
+    },
+    "logs": {
+      "label": "清理記錄",
+      "description": "每次清了什麼、刪了哪些文件的記錄，只用來回看。",
+      "warning": ""
+    }
+  },
+  "diskInfo": {
+    "title": "硬碟",
+    "description": "看看這臺電腦裝了幾塊硬碟、各分了多少區、Windows 說它們健不健康。",
+    "loading": "正在讀…",
+    "reload": "重新讀一遍",
+    "read": "讀一下",
+    "healthNotice": "這個健康狀態是 Windows 和設備自己報的，不等於完整的硬碟檢測；顯示「未知」既不代表好也不代表壞。",
+    "reading": "正在讀這臺電腦的硬碟…",
+    "readFailed": "沒讀出來",
+    "retry": "再試一次",
+    "notRead": "還沒讀過硬碟信息",
+    "notReadDesc": "點右上角「讀一下」，就能看到這臺電腦的硬碟。",
+    "none": "沒找到能讀的硬碟",
+    "noneDesc": "過一會兒再讀一次，或者看看 Windows 的存儲服務是不是沒開。",
+    "health": {
+      "healthy": "正常",
+      "warning": "有點問題",
+      "unhealthy": "不太妙",
+      "unknown": "說不準"
+    },
+    "unnamedDisk": "沒名字的硬碟",
+    "diskNumber": "第 {{number}} 塊",
+    "notProvided": "沒讀到",
+    "unknownMedia": "不知道是什麼盤",
+    "mediaLabel": "類型",
+    "media": {
+      "ssd": "固態硬碟",
+      "hdd": "機械硬碟",
+      "scm": "存儲級內存"
+    },
+    "available": "能用",
+    "unassignedDrive": "還沒分配盤符",
+    "unknownBus": "不知道走的什麼接口",
+    "capacity": "容量",
+    "bus": "接口",
+    "unknown": "不知道",
+    "operationalStatus": "工作狀態",
+    "firmware": "固件",
+    "serial": "序列號",
+    "diskNumberLabel": "硬碟編號",
+    "volumeCount": "分了幾個區",
+    "unit": "個",
+    "volumes": "分區和空間"
+  },
+  "guide": {
+    "title": "怎麼用",
+    "items": {
+      "scan": {
+        "title": "清垃圾",
+        "desc": "掃系統臨時文件、瀏覽器緩存、Windows 更新留下的包這些常見垃圾。掃的時候什麼都不刪，掃完你在列表裡自己勾要清的。"
+      },
+      "bigFiles": {
+        "title": "大文件",
+        "desc": "挑一個盤，把它上面最大的那些文件列出來。看清楚路徑和類型再刪 —— 有些看著像垃圾的其實是系統文件或者你忘了的重要資料。"
+      },
+      "diskInfo": {
+        "title": "硬碟",
+        "desc": "只看不改：硬碟型號、容量、各分區剩餘空間、Windows 報的健康狀態。「未知」既不等於好也不等於壞。"
+      },
+      "social": {
+        "title": "聊天緩存",
+        "desc": "找出微信、QQ 這些軟體累積的圖片和影片快取。聊天紀錄本身會自動鎖住不動，收發的檔案要你自己判斷。"
+      },
+      "leftovers": {
+        "title": "卸載殘留",
+        "desc": "在 AppData、ProgramData 這些地方，找那些軟體刪了卻沒帶走的目錄，還有更新時囤下的舊版本。判斷只是判斷，最後還得你看路徑、看大小、想想那個軟體還要不要。"
+      }
+    },
+    "permissionsTitle": "關於管理員權限",
+    "permissionsHeading": "為什麼它想要管理員權限",
+    "permissionsDesc": "讀 NTFS 的 MFT 記錄、進一些受保護的臨時目錄，都要管理員權限。就算給了管理員權限，它照樣會查路徑白名單、繞過系統目錄、檢查文件是不是正被佔用。",
+    "securityTitle": "刪除之前有幾道攔",
+    "securityDesc": "普通刪除遇到裝著程序的文件夾會跳過；強制刪除會走系統路徑白名單、檢查有沒有可執行文件，刪不掉的掛到重啟後再處理。",
+    "notesTitle": "幾句提醒",
+    "notes": [
+      "刪除操作不可撤銷，請在清理前確認檔案內容。",
+      "定期備份重要資料，避免誤刪造成損失。",
+      "系統瘦身涉及系統級操作，請先了解影響。"
+    ],
+    "disclaimerTitle": "免責聲明",
+    "disclaimer": "這個軟體負責掃描和刪除，每一次刪除都要你自己點確認。因為使用它造成的數據丟失、系統故障或者其它損失，ruiouo 不承擔責任。"
+  }
+}

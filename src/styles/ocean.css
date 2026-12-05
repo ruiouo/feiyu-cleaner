@@ -1,0 +1,194 @@
+/* ============================================================================
+   深海动态背景（肥鱼优化）
+   
+   为什么单独一个文件：
+   这是纯装饰层，和业务样式完全无关；单独放一方面方便整体开关（未来做"减少动效"
+   偏好时只需摘掉一个 @import），另一方面避免污染 variables.css 那条"只放色值"的约定。
+   
+   性能约束（必须遵守，否则滚动会掉帧）：
+   1. 只动 transform / opacity —— 这两样能走合成层，不触发重排与重绘。
+      绝不动 background-position / filter / width / top-left。
+   2. 光斑用 radial-gradient 画，不用图片：省一次网络与解码，且随主题色自适应。
+   3. 全部挂 pointer-events: none，且层级压在内容之下（z-index: 0，内容 z-index: 1）。
+   4. 三条光斑的动画周期互质（19s / 27s / 34s），合成后不会周期性"同步"成一跳一跳。
+   5. 尊重 prefers-reduced-motion：系统开了"减少动态效果"时降级为极慢呼吸，并关掉闪烁的颗粒层。
+   ============================================================================ */
+
+/* 背景层：铺满整个应用，固定不随内容滚动。
+   z-index 用 -1：让它排在**所有内容的下面**，这样不必给每个子元素再加 z-index。
+   前提是根容器的背景色由这一层负责（App.tsx 里根 div 已去掉 bg-[var(--bg-base)]），
+   否则根容器的不透明底色会把这一层完全盖住。 */
+.ocean-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  /* 深浅两套底色都由变量给，这里只兜底一层，避免首帧闪白 */
+  background: var(--bg-main);
+}
+
+/* 每条光斑都是一个软边圆，颜色由 --ocean-* 变量指定 */
+.ocean-backdrop__glow {
+  position: absolute;
+  border-radius: 50%;
+  /* 用 will-change 提前提升为合成层，避免动画开始时才提升造成首帧卡顿 */
+  will-change: transform;
+}
+
+/* 主光斑：右上角一团深海蓝，缓慢放大收缩 —— 这是"海面下有光透下来"的那束 */
+.ocean-backdrop__glow--one {
+  top: -22vh;
+  right: -12vw;
+  width: 72vw;
+  height: 72vw;
+  min-width: 520px;
+  min-height: 520px;
+  background: radial-gradient(circle, var(--ocean-glow-one) 0%, transparent 68%);
+  animation: ocean-drift-one 19s ease-in-out infinite alternate;
+}
+
+/* 副光斑：左下角一团偏青的光，和主光斑反向移动，形成水流错位感 */
+.ocean-backdrop__glow--two {
+  bottom: -26vh;
+  left: -14vw;
+  width: 64vw;
+  height: 64vw;
+  min-width: 460px;
+  min-height: 460px;
+  background: radial-gradient(circle, var(--ocean-glow-two) 0%, transparent 66%);
+  animation: ocean-drift-two 27s ease-in-out infinite alternate;
+}
+
+/* 细光带：中间偏右一条很淡的斜向光带，模拟水面折射。
+   用 linear-gradient 而不是 radial，斜着铺开更接近真实水面纹理。 */
+.ocean-backdrop__glow--three {
+  top: 8vh;
+  left: 24vw;
+  width: 58vw;
+  height: 44vh;
+  border-radius: 40% 60% 55% 45%;
+  background: linear-gradient(118deg, transparent 12%, var(--ocean-glow-three) 46%, transparent 84%);
+  animation: ocean-drift-three 34s ease-in-out infinite alternate;
+}
+
+/* 缓慢上升的气泡层：12 个极小的亮点，模拟深海里的悬浮颗粒。
+   只用 transform: translateY，从下往上飘并在顶部淡出，循环周期各不相同。 */
+.ocean-backdrop__motes {
+  position: absolute;
+  inset: 0;
+}
+
+.ocean-backdrop__mote {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ocean-mote);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: ocean-mote-rise linear infinite;
+}
+
+/* 每个颗粒的位置、延迟、周期单独写死，不用 JS 生成 ——
+   装饰层每次渲染都重算一遍没有意义，写成静态 CSS 反而更省。 */
+.ocean-backdrop__mote:nth-child(1)  { left: 8%;  animation-duration: 22s; animation-delay: 0s;   }
+.ocean-backdrop__mote:nth-child(2)  { left: 16%; animation-duration: 31s; animation-delay: 4s;   }
+.ocean-backdrop__mote:nth-child(3)  { left: 24%; animation-duration: 26s; animation-delay: 9s;   }
+.ocean-backdrop__mote:nth-child(4)  { left: 33%; animation-duration: 35s; animation-delay: 2s;   }
+.ocean-backdrop__mote:nth-child(5)  { left: 41%; animation-duration: 24s; animation-delay: 13s;  }
+.ocean-backdrop__mote:nth-child(6)  { left: 49%; animation-duration: 29s; animation-delay: 7s;   }
+.ocean-backdrop__mote:nth-child(7)  { left: 57%; animation-duration: 33s; animation-delay: 16s;  }
+.ocean-backdrop__mote:nth-child(8)  { left: 65%; animation-duration: 21s; animation-delay: 5s;   }
+.ocean-backdrop__mote:nth-child(9)  { left: 73%; animation-duration: 28s; animation-delay: 11s;  }
+.ocean-backdrop__mote:nth-child(10) { left: 81%; animation-duration: 36s; animation-delay: 1s;   }
+.ocean-backdrop__mote:nth-child(11) { left: 89%; animation-duration: 25s; animation-delay: 14s;  }
+.ocean-backdrop__mote:nth-child(12) { left: 95%; animation-duration: 30s; animation-delay: 8s;   }
+
+/* ---- 关键帧：只用 transform，不碰布局属性 ---- */
+
+/* 光斑一的漂移：放大 + 轻微旋转位移。scale 变化控制在 8% 以内，
+   再大就会让人误以为界面在"呼吸"，反而干扰阅读。 */
+@keyframes ocean-drift-one {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: translate3d(-3vw, 2vh, 0) scale(1.08); }
+  100% { transform: translate3d(2vw, 4vh, 0) scale(0.96); }
+}
+
+@keyframes ocean-drift-two {
+  0%   { transform: translate3d(0, 0, 0) scale(0.98); }
+  50%  { transform: translate3d(4vw, -3vh, 0) scale(1.06); }
+  100% { transform: translate3d(-2vw, -5vh, 0) scale(1); }
+}
+
+/* 光带只做平移与极轻微旋转，旋转角度 2deg 以内 —— 大了会看出"整块纸在转" */
+@keyframes ocean-drift-three {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0.55; }
+  50%  { transform: translate3d(-2vw, 3vh, 0) rotate(1.5deg); opacity: 0.85; }
+  100% { transform: translate3d(3vw, -2vh, 0) rotate(-1.5deg); opacity: 0.6; }
+}
+
+/* 颗粒从底部一屏之下升到顶部之上，中途淡入淡出：
+   0% 完全透明 → 15% 出现 → 80% 开始消失 → 100% 归零。
+   这样不会在顶端/底端出现"突然冒出来"的硬边。 */
+@keyframes ocean-mote-rise {
+  0%   { transform: translate3d(0, 12vh, 0) scale(0.8); opacity: 0; }
+  15%  { opacity: 0.75; }
+  50%  { transform: translate3d(1.5vw, -40vh, 0) scale(1.15); opacity: 0.55; }
+  80%  { opacity: 0.28; }
+  100% { transform: translate3d(-1vw, -92vh, 0) scale(0.85); opacity: 0; }
+}
+
+/* 主题色：浅色是"白天海面"，光斑淡、颗粒浅蓝；
+   深色是"水下 30 米"，光斑反而更亮（暗底上亮的东西才看得见）。 */
+:root, .light {
+  --ocean-glow-one: rgba(74, 155, 240, 0.20);
+  --ocean-glow-two: rgba(46, 196, 214, 0.13);
+  --ocean-glow-three: rgba(120, 190, 255, 0.10);
+  --ocean-mote: rgba(74, 155, 240, 0.45);
+}
+
+/* 光斑强度是「背景亮度」的主导因素，不是 glass.css 的渐变 —— 实测：
+   只压渐变时背景 lum 59→56（无感）；把这三条降下来才真的暗下去。
+   它们面积 58~72vw、边缘极软，alpha 一大就把整个背景漂成一片均匀的浅蓝，
+   明暗起伏被抹平，画面因此读作"扁平"。保留方向感即可，不需要那么亮。 */
+.dark {
+  --ocean-glow-one: rgba(96, 170, 250, 0.22);
+  --ocean-glow-two: rgba(60, 196, 224, 0.14);
+  --ocean-glow-three: rgba(140, 200, 255, 0.09);
+  --ocean-mote: rgba(140, 200, 255, 0.34);
+}
+
+/* 玻璃态下背景要透出来，否则模糊层背后是一片纯色、玻璃白做 */
+html.glass .ocean-backdrop {
+  background: transparent;
+}
+
+/* 系统开了"减少动态效果"时降级，而不是彻底静止。
+   为什么不是 animation:none —— 实测这台机器的 UIEFFECTS=0、CLIENTAREAANIMATION=0，
+   reduce 恒为真；一旦写 none，深海背景在它上面永远是一张静态图（连拍两帧零差异），
+   而"有动态效果"正是这个主题的要求之一。
+   为什么降级是安全的 —— 光斑只做极慢的 scale 呼吸（周期拉长 3 倍、无位移、无旋转），
+   不构成前庭刺激；真正有闪烁感的颗粒层在这个分支里完全关掉
+   （3px 小点上浮是这套背景里唯一的"闪"，静止时留着只会变成噪点）。 */
+@media (prefers-reduced-motion: reduce) {
+  /* 三条光斑各写自己的 animation 简写属性（见上面的 --one/--two/--three），
+     所以这里必须逐个覆盖 —— 在公共类上给一个逗号列表对简写属性不生效。
+     周期 = 原速 × 3，仍保持互质（19/27/34 → 57/81/102），避免三条同步呼吸。 */
+  .ocean-backdrop__glow--one {
+    animation-duration: 57s !important;
+  }
+
+  .ocean-backdrop__glow--two {
+    animation-duration: 81s !important;
+  }
+
+  .ocean-backdrop__glow--three {
+    animation-duration: 102s !important;
+  }
+
+  .ocean-backdrop__mote {
+    animation: none !important;
+    opacity: 0;
+  }
+}

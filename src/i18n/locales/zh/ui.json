@@ -1,0 +1,11 @@
+{
+  "splashSlogan": "肥鱼清理 · 让磁盘松口气",
+  "windowSettings": "设置",
+  "windowMinimize": "最小化",
+  "windowMaximize": "最大化",
+  "windowRestore": "还原",
+  "errorBoundaryTitle": "界面出了点状况",
+  "errorBoundaryDesc": "某个部分没能正常显示。点下面的按钮重新加载就好，你的文件和设置都不会受影响。",
+  "errorBoundaryReload": "重新加载",
+  "errorBoundaryDetails": "技术细节"
+}

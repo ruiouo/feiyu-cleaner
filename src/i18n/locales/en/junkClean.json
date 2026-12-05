@@ -1,0 +1,165 @@
+{
+  "title": "Junk files",
+  "desc": "Temp files, caches, logs and thumbnails Windows piled up. Your own files stay put. No need to run it often — once after a long while is enough.",
+  "deepDiscovery": "Scan every drive",
+  "deepDiscoveryTitle": "By default it only looks at the system drive. Turn this on and every disk gets scanned, so the first pass takes a while longer",
+  "cleanBtn": "Clean selected ({{count}})",
+  "selectAllDeepTitle": "Ticks every category on this page. Cleaning takes the full scan result for each of them.",
+  "searchQuery": "Can I delete this file on Windows: {{path}}",
+  "confirmTitle": "These are about to go",
+  "confirmDesc": "{{count}} files, about {{size}}, are about to go. These are caches and temp files that rebuild themselves — reopen the app and they come back. Anything that cannot be rebuilt, like the Recycle Bin or system cache, is left unchecked.",
+  "confirmAction": "Delete these",
+  "confirmWarning": "Everything here is cache and temp data that rebuilds itself. Recycle Bin and system cache, which cannot be undone, are left unchecked.",
+  "scanStages": {
+    "quick": "Looking through the usual junk spots",
+    "discover": "Counting the disks",
+    "mft": "Tallying the file index",
+    "path": "Working out where those files live",
+    "walkdir": "Going folder by folder",
+    "recycle": "Checking the Recycle Bin",
+    "parallel": "Reading every disk and the Recycle Bin at once",
+    "merge": "Pooling what each disk turned up",
+    "filter": "Picking out what is safe to delete",
+    "metadata": "Checking how big each one is",
+    "result": "Building the list",
+    "summary": "Adding up the total",
+    "default": "Getting ready"
+  },
+  "scanning": {
+    "quickTitle": "Looking through the junk on this machine",
+    "deepTitle": "Going through every disk",
+    "quickBadge": "Quick look",
+    "deepBadge": "Every drive",
+    "starting": "Here we go",
+    "partition": "On this disk",
+    "processedRecords": "Looked at",
+    "candidateFiles": "Look like junk",
+    "elapsed": "Time so far",
+    "preparing": "Getting ready",
+    "safetyNote": "Only touches definite caches and temp files. Windows' own files and anything you saved are skipped."
+  },
+  "drives": {
+    "mft": "Fast tally",
+    "walkdir": "Folder by folder",
+    "mftStats": "{{count}} chunks · {{io}}s reading, {{parse}}s sorting (at the same time)",
+    "outerStages": "Also spent",
+    "emitWait": "{{time}}s waiting for the UI to keep up"
+  },
+  "deleteProgress": {
+    "preparing": "Getting ready to clean",
+    "cleaning": "Deleting",
+    "processed": "{{current}} / {{total}} files handled",
+    "freed": "{{size}} cleared",
+    "failed": "{{count}} would not delete",
+    "speed": "Speed {{speed}}",
+    "doNotClose": "Leave this window open while it cleans — the other features come back the moment it is done"
+  },
+  "verification": {
+    "title": "Deleted — now checking the new numbers",
+    "desc": "The check runs in the background, so carry on with something else. The numbers update on their own when it finishes."
+  },
+  "toast": {
+    "stopScanFailed": "Could not stop it",
+    "scanStopped": "Scan called off",
+    "scanStoppedDesc": "This full-drive scan was called off",
+    "listenProgressFailed": "Lost the scan progress feed",
+    "listenDeleteProgressFailed": "Lost the delete progress feed",
+    "cleanDone": "Cleaned",
+    "cleanDoneDesc": "{{summary}}{{blocked}}{{reboot}}",
+    "blocked": ", {{count}} more would not delete",
+    "reboot": ", {{count}} go after a restart",
+    "refreshing": ", checking the new numbers in the background",
+    "cleanBlocked": "A few would not delete",
+    "cleanBlockedDesc": "These files would not budge: {{path}}",
+    "cleanBlockedReboot": "A few files are in use and go after a restart",
+    "degradedClean": "This list was out of date, so only the files on screen were cleaned. Scan again and clear the whole category",
+    "noFileCleaned": "Nothing was deleted",
+    "noFileCleanedDesc": "The selected files are exactly as they were",
+    "cleanFailed": "Cleaning did not finish",
+    "refreshFailed": "Deleted, but the check failed",
+    "refreshFailedDesc": "The new numbers did not come through. Scan again by hand in a moment.",
+    "logFailed": "Deleted, but this run did not make it into the log",
+    "loadDeepPageFailed": "Could not load the full-drive scan results",
+    "openSearchFailed": "Could not open the search",
+    "selectAllSkippedTitle": "Skipped {{count}} item(s)",
+    "selectAllSkippedDesc": "{{names}} cannot be recovered once deleted. Tick them yourself if you want them gone."
+  },
+  "categories": {
+    "WindowsTemp": {
+      "name": "System temp files",
+      "description": "Scratch paper Windows and your programs use while working. Once the job is done it is dead weight."
+    },
+    "SystemCache": {
+      "name": "System cache",
+      "description": "Data Windows gets ready ahead of time. Delete it and it simply gets ready again."
+    },
+    "BrowserCache": {
+      "name": "Browser cache",
+      "description": "Page images and styles your browser stashed. You stay logged in — pages just load a little slower the next time."
+    },
+    "RecycleBin": {
+      "name": "Recycle Bin",
+      "description": "Things you deleted a while back that are still taking up room. Empty it and they really are gone."
+    },
+    "WindowsUpdate": {
+      "name": "Windows update packages",
+      "description": "Installers Windows downloaded. Once the update is in, they have done their job."
+    },
+    "DeliveryOptimization": {
+      "name": "Update delivery cache",
+      "description": "Left over from Windows helping other PCs on your network grab updates. Delete it and it rebuilds itself."
+    },
+    "WindowsDefenderCache": {
+      "name": "Defender antivirus cache",
+      "description": "Logs and temp files the antivirus left. Gone, it rebuilds on its own — your protection is unaffected."
+    },
+    "ThumbnailCache": {
+      "name": "Thumbnail cache",
+      "description": "The little previews of pictures and videos in your folders. They regenerate, though the first open is a touch slower."
+    },
+    "LogFiles": {
+      "name": "Log files",
+      "description": "Running records kept by Windows and your programs. Only useful when something breaks, so deleting them is harmless day to day."
+    },
+    "MemoryDump": {
+      "name": "Crash dump files",
+      "description": "A snapshot of memory left behind by a blue screen, often enormous. Delete it unless someone is going to dig into the crash."
+    },
+    "OldWindowsInstallation": {
+      "name": "Previous Windows version",
+      "description": "The old version left over from an upgrade. Delete it and you lose the one-click rollback."
+    },
+    "AppCache": {
+      "name": "App cache",
+      "description": "Caches the various programs built up themselves. Delete them and they build new ones."
+    },
+    "FontCache": {
+      "name": "Font cache",
+      "description": "Speeds up how text is drawn. Delete it and it rebuilds."
+    },
+    "WindowsErrorReports": {
+      "name": "Error reports",
+      "description": "Reports collected when Windows or a program crashed. Usually only the developer ever looks at them."
+    },
+    "InstallerTemp": {
+      "name": "Installer temp files",
+      "description": "Temp files from installing software. Once the install is done they are dead weight."
+    },
+    "ClipboardCache": {
+      "name": "Clipboard history",
+      "description": "A record of what you copied. Clearing it does not affect copying and pasting later."
+    },
+    "ShaderCache": {
+      "name": "Graphics shader cache",
+      "description": "Picture data games and programs precompile. Delete it and the first load is a bit slower, then it is back to normal."
+    },
+    "ThirdPartyAppCache": {
+      "name": "Other app caches",
+      "description": "Rebuildable caches from the likes of Discord, Teams and NetEase Cloud Music. They make new ones."
+    }
+  },
+  "emptyTitle": "Nothing to clean",
+  "emptyDesc": "The usual temp files, caches and logs are all tidy. This machine is being looked after.",
+  "idleTitle": "No scan yet",
+  "idleDesc": "Hit Start scan and I will look for caches, temp files and logs worth clearing."
+}

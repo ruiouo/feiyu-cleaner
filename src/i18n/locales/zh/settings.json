@@ -1,0 +1,219 @@
+{
+  "title": "设置",
+  "about": {
+    "appInfo": "这是个什么软件",
+    "appDescription": "帮你把磁盘腾出地方的小工具",
+    "version": "版本 {{version}}",
+    "portable": "免安装版",
+    "installer": "安装版",
+    "systemInfo": "这台电脑",
+    "loadingSystemInfo": "正在读…",
+    "operatingSystem": "系统",
+    "architecture": "系统位数",
+    "processor": "处理器",
+    "cpuCores": "核心数",
+    "memory": "内存",
+    "memoryValue": "还空着 {{free}}，一共 {{total}}",
+    "computerName": "电脑名",
+    "currentUser": "当前账户",
+    "uptime": "开机多久了",
+    "uptimeValue": "{{days}} 天 {{hours}} 小时 {{minutes}} 分钟",
+    "systemInfoFailed": "读不到这台电脑的信息",
+    "nameSection": "为什么叫肥鱼清理",
+    "nameDescription": "「肥鱼」是这条小蓝鱼的名字 —— 它不慌不忙地把磁盘上的杂物吞掉；「清理」说明它只做这一件事。我们不做安全卫士、不改系统设置，只帮你把该腾的地方腾出来。"
+  },
+  "close": "关掉设置",
+  "tabs": {
+    "general": "通用",
+    "diskInfo": "硬盘",
+    "guide": "怎么用",
+    "about": "关于"
+  },
+  "sections": {
+    "general": "常用",
+    "dataManagement": "数据放在哪"
+  },
+  "theme": {
+    "label": "外观",
+    "desc": "选个看着舒服的",
+    "light": "浅色",
+    "dark": "深色",
+    "system": "跟着系统走"
+  },
+  "language": {
+    "label": "语言",
+    "desc": "界面用哪种语言显示",
+    "zh": "简体中文",
+    "zhTW": "繁體中文",
+    "en": "English",
+    "ja": "日本語"
+  },
+  "fontSize": {
+    "label": "字大小",
+    "desc": "觉得字小就调大一点",
+    "standard": "标准",
+    "medium": "大一点",
+    "large": "再大一点",
+    "custom": "自己定",
+    "customLabel": "自己定字号",
+    "customRange": "能填 {{min}} 到 {{max}}px",
+    "customTitle": "自己定字号，{{min}} 到 {{max}}px 之间"
+  },
+  "layout": {
+    "label": "功能怎么摆",
+    "desc": "决定功能是堆在一页还是分页放",
+    "cards": "全放一页",
+    "cardsDesc": "所有功能都在同一页，从上往下划一遍就能看全",
+    "pages": "一次一页",
+    "pagesDesc": "点菜单换页，一页只做一件事",
+    "switchFailed": "没能换成这种摆法"
+  },
+  "searchEngine": {
+    "label": "搜索用哪个",
+    "desc": "各页那个搜索按钮打开哪个搜索引擎"
+  },
+  "logRetention": {
+    "label": "清理记录留几份",
+    "desc": "超过这个数量，最旧的会自动删掉，能填 1 到 100",
+    "unit": "份",
+    "title": "清理记录最多留几份"
+  },
+  "dataDir": {
+    "configLocation": "设置存哪",
+    "webviewData": "界面缓存",
+    "dataLocation": "数据存哪",
+    "loadingPath": "正在读…",
+    "cannotWrite": "现在这个位置写不进去。把免安装包解压到一个能写的文件夹里再打开。",
+    "portableFallbackWarning": "这个文件夹写不进去（比如解压到了 Program Files 或者只读的盘），数据先临时存到 AppData 里了。把整个程序文件夹挪到能写的地方（比如 D:\\肥鱼清理），数据就会回来。原本应该存在：{{path}}",
+    "portableReadOnlyBlocked": "程序所在文件夹和 AppData 备用位置都写不进去。先把程序挪到能写的地方（比如 D:\\肥鱼清理）再用。",
+    "portableRootLabel": "程序所在文件夹",
+    "migrationDone": "旧版本的数据已经迁过来了，原来那份没删。",
+    "migrateBtn": "把旧版数据迁过来",
+    "migratingBtn": "正在迁…",
+    "changeDir": "换数据目录",
+    "changeDirDesc": "挑一个空文件夹专门放清理记录和缓存，设置文件不会跟着搬",
+    "viewLogs": "看看以前的清理记录",
+    "viewLogsDesc": "每次清了什么、删了哪些文件都在这里",
+    "clearData": "清掉本地数据",
+    "clearDataDesc": "挑着清理记录、安装历史这些东西，删了不影响软件本身",
+    "changeDirSuccess": "数据目录换好了",
+    "changeDirFailed": "没能换数据目录",
+    "clearSuccess": "清干净了",
+    "clearSuccessDesc": "删了 {{files}} 个文件，腾出 {{size}}",
+    "clearFailed": "没清成",
+    "clearPartial": "清掉一部分",
+    "clearPartialDesc": "{{cleared}} 项清掉了（腾出 {{size}}），{{failed}} 项没清掉：{{detail}}",
+    "clearAllFailedDesc": "{{count}} 项一项都没清掉：{{detail}}",
+    "readItemsFailed": "读不到能清的东西",
+    "noItemsSelected": "一项都没勾",
+    "migrateSuccess": "旧版数据迁好了",
+    "migrateSuccessDesc": "原来的 AppData 数据没删，免安装版现在优先用程序文件夹里的那份。",
+    "migrateFailed": "旧版数据没迁成",
+    "openFailed": "打不开{{label}}"
+  },
+  "clearData": {
+    "title": "清掉本地数据",
+    "subtitle": "只清下面列出的这些，软件的设置一样都不动",
+    "warning": "这些都是可以放心清的，不会碰到软件配置。清完之后软件会重新认一遍你装过什么，下次扫描照常。",
+    "directory": "整个文件夹",
+    "file": "单个文件",
+    "fileCount": "{{count}} 个文件",
+    "summary": "会删掉 {{count}} 个文件，大约腾出 {{size}}",
+    "cancel": "算了",
+    "confirm": "清吧"
+  },
+  "clearDataItems": {
+    "installHistory": {
+      "label": "安装历史",
+      "description": "用来判断哪些目录是软件卸载后留下的。删了之后软件会重新记一遍。",
+      "warning": "清掉没风险，只是「卸载残留」那一页的判断会从头开始积累。"
+    },
+    "logs": {
+      "label": "清理记录",
+      "description": "每次清了什么、删了哪些文件的记录，只用来回看。",
+      "warning": ""
+    }
+  },
+  "diskInfo": {
+    "title": "硬盘",
+    "description": "看看这台电脑装了几块硬盘、各分了多少区、Windows 说它们健不健康。",
+    "loading": "正在读…",
+    "reload": "重新读一遍",
+    "read": "读一下",
+    "healthNotice": "这个健康状态是 Windows 和设备自己报的，不等于完整的硬盘检测；显示「未知」既不代表好也不代表坏。",
+    "reading": "正在读这台电脑的硬盘…",
+    "readFailed": "没读出来",
+    "retry": "再试一次",
+    "notRead": "还没读过硬盘信息",
+    "notReadDesc": "点右上角「读一下」，就能看到这台电脑的硬盘。",
+    "none": "没找到能读的硬盘",
+    "noneDesc": "过一会儿再读一次，或者看看 Windows 的存储服务是不是没开。",
+    "health": {
+      "healthy": "正常",
+      "warning": "有点问题",
+      "unhealthy": "不太妙",
+      "unknown": "说不准"
+    },
+    "unnamedDisk": "没名字的硬盘",
+    "diskNumber": "第 {{number}} 块",
+    "notProvided": "没读到",
+    "unknownMedia": "不知道是什么盘",
+    "mediaLabel": "类型",
+    "media": {
+      "ssd": "固态硬盘",
+      "hdd": "机械硬盘",
+      "scm": "存储级内存"
+    },
+    "available": "能用",
+    "unassignedDrive": "还没分配盘符",
+    "unknownBus": "不知道走的什么接口",
+    "capacity": "容量",
+    "bus": "接口",
+    "unknown": "不知道",
+    "operationalStatus": "工作状态",
+    "firmware": "固件",
+    "serial": "序列号",
+    "diskNumberLabel": "硬盘编号",
+    "volumeCount": "分了几个区",
+    "unit": "个",
+    "volumes": "分区和空间"
+  },
+  "guide": {
+    "title": "怎么用",
+    "items": {
+      "scan": {
+        "title": "清垃圾",
+        "desc": "扫系统临时文件、浏览器缓存、Windows 更新留下的包这些常见垃圾。扫的时候什么都不删，扫完你在列表里自己勾要清的。"
+      },
+      "bigFiles": {
+        "title": "大文件",
+        "desc": "挑一个盘，把它上面最大的那些文件列出来。看清楚路径和类型再删 —— 有些看着像垃圾的其实是系统文件或者你忘了的重要资料。"
+      },
+      "diskInfo": {
+        "title": "硬盘",
+        "desc": "只看不改：硬盘型号、容量、各分区剩余空间、Windows 报的健康状态。「未知」既不等于好也不等于坏。"
+      },
+      "social": {
+        "title": "聊天缓存",
+        "desc": "找出微信、QQ 这些软件攒下的图片和视频缓存。聊天记录本身会自动锁住不动，收发的文件要你自己判断。"
+      },
+      "leftovers": {
+        "title": "卸载残留",
+        "desc": "在 AppData、ProgramData 这些地方，找那些软件删了却没带走的目录，还有更新时囤下的旧版本。判断只是判断，最后还得你看路径、看大小、想想那个软件还要不要。"
+      }
+    },
+    "permissionsTitle": "关于管理员权限",
+    "permissionsHeading": "为什么它想要管理员权限",
+    "permissionsDesc": "读 NTFS 的 MFT 记录、进一些受保护的临时目录，都要管理员权限。就算给了管理员权限，它照样会查路径白名单、绕过系统目录、检查文件是不是正被占用。",
+    "securityTitle": "删除之前有几道拦",
+    "securityDesc": "普通删除遇到装着程序的文件夹会跳过；强制删除会走系统路径白名单、检查有没有可执行文件，删不掉的挂到重启后再处理。",
+    "notesTitle": "几句提醒",
+    "notes": [
+      "删掉的东西找不回来，动手前先看清楚是哪个文件。",
+      "重要的资料平时就该有备份，别等误删了才想起来。",
+      "强制删除会绕过回收站，是直接从硬盘上抹掉。"
+    ],
+    "disclaimerTitle": "免责声明",
+    "disclaimer": "这个软件负责扫描和删除，每一次删除都要你自己点确认。因为使用它造成的数据丢失、系统故障或者其它损失，ruiouo 不承担责任。"
+  }
+}

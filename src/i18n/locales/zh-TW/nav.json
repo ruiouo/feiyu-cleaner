@@ -1,0 +1,16 @@
+{
+  "appName": "肥魚清理",
+  "junkClean": "清垃圾",
+  "junkCleanDesc": "緩存、臨時文件、日誌。刪了會自動重建，你的文件不動。不用常掃，隔很久沒清過再掃就行",
+  "bigFiles": "深度清理",
+  "bigFilesDesc": "一個磁碟一個磁碟掃，把佔地方的東西按軟體和資料夾理好，幫你把不用的程式整個卸掉",
+  "move": "搬家",
+  "moveDesc": "掃的和深度清理完全一樣，同一個磁碟、同一批東西。差別只在於不刪，而是搬到另一個磁碟：原位置留一個引路牌，程式照舊打得開，隨時能搬回來。",
+  "socialClean": "聊天緩存",
+  "socialCleanDesc": "微信、QQ 攢下的圖片、影片和檔案快取",
+  "leftovers": "卸載殘留",
+  "leftoversDesc": "刪掉的軟體留下的目錄，還有更新時囤下的舊版本",
+  "sidebarLabel": "功能",
+  "trashLabel": "回收區",
+  "trashLabelDesc": "刪掉的東西先放這兒，能撿回來"
+}

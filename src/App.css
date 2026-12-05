@@ -1,0 +1,25 @@
+/* ============================================================================
+   全局样式入口（肥鱼优化 · 深海蓝主题）
+   主题色值与浅深两套 token 在 styles/variables.css，
+   动态海底背景在 styles/ocean.css（纯装饰层，可单文件摘除）。
+   ============================================================================ */
+
+@import "tailwindcss";
+
+/* @variant dark (&:where(.dark, .dark *)); */
+
+@import "./styles/startup.css";
+@import "./styles/layout.css";
+@import "./styles/variables.css";
+/* typography.css 紧跟 variables.css：它把 --text-* 变量接成 fs-* 类，
+   是字号阶梯的唯一出口。放在这里与变量定义相邻，改阶梯时两处一起看。 */
+@import "./styles/typography.css";
+/* ocean.css 放在 variables.css 之后：它读 --ocean-* 那组变量，
+   顺序反了会在首帧取不到值、背景闪一下纯色。 */
+@import "./styles/ocean.css";
+@import "./styles/glass.css";
+@import "./styles/base.css";
+@import "./styles/motion.css";
+@import "./styles/overrides.css";
+
+@import "./styles/fish-theme.css";

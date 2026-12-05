@@ -1,0 +1,143 @@
+/* ============================================================================
+   内容区宽度容器
+   顶部统计栏、主内容列、底部区域共用同一宽度规则：**跟着窗口走，左对齐，不封顶**。
+
+   ⚠️ 原来这里是 `max-width: min(96vw, 1600px)` + `margin-inline: auto` —— 全屏 1920 时
+   内容停在 1600 并被居中，左右各空一大块：顶栏的 C 盘进度条也跟着缩在中间，
+   看起来像整页没铺开（在 1920 全屏下反馈）。
+   现在顶栏和内容一起铺满，C 盘那条 `flex-1` 的进度条才能真正吃到剩余宽度。
+   ============================================================================ */
+.dashboard-container {
+  width: 100%;
+  margin-inline: 0;
+}
+
+/* 空状态的虚线边：
+   颜色必须用普通 CSS 写。Tailwind v4 不会为 `border-[color-mix(...)]`
+   这种带逗号和括号的任意值生成规则，结果是 border-style 与 width 都在、
+   颜色却是 transparent —— 边框看不见，而代码读起来像已经设过了。 */
+/* 空状态底板：颜色随主题走，深浅两套各自定义在 variables.css。
+   写死深色会在浅色主题下变成一块脏灰，写死浅色则在深色主题下过曝。 */
+.empty-state--surface {
+  background-image: linear-gradient(150deg,
+    var(--empty-surface-from), var(--empty-surface-to));
+  box-shadow: var(--empty-inset-shadow);
+}
+
+.empty-state--outlined {
+  border-color: color-mix(in srgb, var(--brand-green) 32%, transparent);
+}
+
+/* 页面模式的空状态填充可用高度，避免窗口变高后模块卡片提前结束。 */
+[data-layout-mode="pages"] .empty-state {
+  min-height: clamp(320px, calc(100vh - 360px), 640px);
+}
+
+/* 紧凑空状态保留更低的下限，避免结果页的小提示占据过多空间。 */
+[data-layout-mode="pages"] .empty-state--compact {
+  min-height: clamp(260px, calc(100vh - 420px), 520px);
+}
+
+/* 页面模式统一内容区内边距。
+   四个模块过去各写各的（p-4 / p-5 / 完全不写 / 只写 pb-20），切 tab 时内容左边缘
+   差 3.5px、上边缘差若干像素，看起来就是"每个页面排版都不一样"。
+   内边距收在 body 这一层，模块内部不再自己加；以后调整只改这里一处。
+   底部 5rem 是给 fixed 悬浮操作条留的净空，免得最后一行被压住。 */
+[data-layout-mode="pages"] .module-card__body {
+  padding: 1rem 1rem 5rem;
+}
+
+/* 页面模式下单个内容根节点需要参与纵向伸缩，长结果仍由外层滚动区承载。 */
+[data-layout-mode="pages"] .module-card__body > :has(.empty-state) {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 兼容模块内部额外包裹一层内边距的空状态，让填充高度继续传递到占位卡片。 */
+[data-layout-mode="pages"] .module-card__body > :has(.empty-state) > :has(.empty-state) {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+[data-layout-mode="pages"] .module-card__body .empty-state {
+  flex: 1 1 auto;
+}
+
+/* 统一扫描中的内容高度，页面模式下随窗口高度增长，卡片模式保持紧凑。 */
+.module-scan-progress-area {
+  min-height: 220px;
+}
+
+[data-layout-mode="pages"] .module-scan-progress-area {
+  min-height: clamp(280px, calc(100vh - 360px), 640px);
+}
+
+/* 调整布局时覆盖设置弹窗，避免用户在窗口尺寸尚未稳定时再次操作。 */
+.layout-switching-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg-base) 35%, transparent);
+  cursor: wait;
+}
+
+.layout-switching-overlay__content {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65em;
+  padding: 0.7em 1em;
+  border: 1px solid var(--border-color);
+  border-radius: 0.8em;
+  color: var(--fg-secondary);
+  background: var(--bg-card);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  font-size: var(--text-sm);
+}
+
+.layout-switching-overlay__icon {
+  width: 1.1em;
+  height: 1.1em;
+  animation: spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layout-switching-overlay__icon {
+    transition: none;
+    animation: none;
+  }
+}
+
+@keyframes splash-orbit-one {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(12vw, 8vh, 0) scale(1.12); }
+}
+
+@keyframes splash-orbit-two {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-10vw, -7vh, 0) scale(1.14); }
+}
+
+@keyframes splash-logo-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes splash-platform-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-screen,
+  .splash-screen__aurora,
+  .splash-screen__logo,
+  .splash-screen__slogan,
+  .splash-screen__platform {
+    animation: none;
+  }
+}

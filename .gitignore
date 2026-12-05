@@ -1,0 +1,98 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+/CLAUDE.*
+/.claude
+.workbuddy
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Tauri signing keys (KEEP PRIVATE!)
+.tauri/update.key
+.tauri/*.key
+build.sh
+build.ps1
+
+/src-tauri/~/.tauri
+
+update.md
+release.ps1
+/docs
+/dist_release
+
+# i18n 审计脚本的机器可读输出（每次运行都会重写，仅供本地排查用）
+.i18n-audit.json
+
+# esbuild 的临时目录。Windows 上系统 TEMP 里的 esbuild 产物经常被
+# 杀软/索引服务占住导致 "remove ... Access is denied."，构建会失败；
+# 把 ESBUILD_TMPDIR 指到项目内这个目录即可绕开，产物本身不该进版本库。
+.tmp-build
+
+# 构建/测试时把 TMP/TEMP 重定向到项目内用的目录（同上，绕开系统 Temp 的权限问题）
+.tmp-build-temp
+.tmp-test
+
+# ============================================================================
+# 本地调试残留
+# ----------------------------------------------------------------------------
+# 排查问题时会在项目根目录留下一堆一次性脚本和 dump：调试用的 .ps1 / .py /
+# 小 js 探针、页面文本快照、临时构建产物。它们对项目没有任何价值，而且
+# 数量会越积越多（本目录曾积到一百多个），全部挡在版本库外。
+# 下面按「形状」挡，不逐个列文件名 —— 逐个列会跟着调试习惯走，永远列不完。
+# ============================================================================
+
+# 调试脚本与探针（根目录一次性文件）
+/*.js
+/*.mjs
+/*.cjs
+/*.py
+/*.ps1
+/*.exe
+/*.pdb
+
+# 调试快照与抓取结果
+/*.txt
+/*.log
+/*.json
+
+# 一次性构建/测试目录
+.tmp-rl
+.tmp-real.rs
+.tmp-probe.ps1
+.tmp-j.ps1
+.tmp-loose.txt
+.tmp-verify-media.mjs
+/aa
+/rt
+/node-compile-cache
+/fy_probe
+/__pycache__
+
+# 例外：这些根目录文件必须入库（放在最后，覆盖上面的通配）
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.node.json
+!vite.config.ts
+
+# 调试时截的界面图，不属于项目
+.dsh-pilot
