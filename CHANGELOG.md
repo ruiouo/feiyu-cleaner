@@ -4,6 +4,12 @@ English version. See [中文](CHANGELOG-zh.md).
 
 This software is developed and maintained independently; earlier release history is no longer listed.
 
+## v2.43.0
+
+- The tip window's dark background is a shade lighter instead of a slab of iron, and the QR code now sits on a soft rounded mat rather than a glaring white square on a dark field.
+- The WeChat and Alipay codes are now identical in size and shape, both square bare codes.
+- Other fixes: the green border left around the WeChat image is gone.
+
 ## v2.42.0
 
 - The tip window no longer uses a see-through background. Under the glass theme the page text behind it bled through, leaving other people's words smeared around the QR code.

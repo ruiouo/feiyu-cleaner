@@ -1,6 +1,6 @@
 [package]
 name = "feiyu-cleaner"
-version = "2.42.0"
+version = "2.43.0"
 description = "肥鱼清理 - 面向普通用户的磁盘清理工具"
 authors = ["ruiouo"]
 edition = "2021"

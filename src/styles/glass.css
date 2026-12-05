@@ -948,3 +948,66 @@ html.dark.glass .empty-state-inline {
      具体值在 variables.css 的 --empty-inset-shadow。 */
   box-shadow: var(--empty-inset-shadow);
 }
+
+/* ============================================================================
+   赞助打赏浮层（SupportDialog）
+   ----------------------------------------------------------------------------
+   【为什么不用 Tailwind 的 dark: 前缀】
+   这个项目的主题切换走 html 上的语义类（`html.light` / `html.dark` / `html.glass`），
+   不是 prefers-color-scheme 媒体查询，`dark:` 变体在这里一条都不命中。
+
+   【为什么只写 html.dark，不写 html.glass】
+   `.glass` 在**浅色**玻璃主题下也存在（`html.light.glass`）。早前那版把 `.glass`
+   一起写上，结果浅色主题被强行套了深蓝底，里面的深色文字全糊在暗底上 ——
+   用户说的「画面太暗」就是这个。深蓝底只该在真正的深色主题下出现：
+   `html.dark` 覆盖了深色玻璃（`html.dark.glass`）和深色纯色两种情形。
+   ============================================================================ */
+
+html.dark .support-shell {
+  background: #1E3A5F;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* 标题：深底上必须是近白。JSX 上已经不带主题色工具类，这条不会被覆盖。 */
+html.dark .support-title {
+  color: #FFFFFF;
+}
+
+html.dark .support-sub {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+html.dark .support-lead {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+html.dark .support-note {
+  color: rgba(255, 255, 255, 0.62);
+}
+
+html.dark .support-icon {
+  color: rgba(255, 255, 255, 0.6);
+}
+html.dark .support-icon:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+}
+
+html.dark .support-tab-on {
+  background: rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
+}
+html.dark .support-tab-off {
+  color: rgba(255, 255, 255, 0.62);
+}
+html.dark .support-tab-off:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+}
+
+/* 二维码外框：浅色主题下用一点点灰底把它和卡片分开；深色主题下反而要压暗，
+   免得纯白光块在深蓝上过分抢眼。 */
+html.dark .support-qr-mat {
+  background: #E8ECF1;
+  border-color: rgba(0, 0, 0, 0.06);
+}
