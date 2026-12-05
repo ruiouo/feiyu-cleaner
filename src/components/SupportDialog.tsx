@@ -50,23 +50,30 @@ export function SupportDialog({ onClose }: { onClose: () => void }) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl bg-[var(--bg-card)] shadow-2xl"
+        /* 【为什么背景不用 --bg-card】
+          玻璃主题下 --bg-card 是半透明的（rgba(255,255,255,0.45)），拿它当浮层底色
+           会把后面的页面文字透上来，二维码旁边糊着一层别人的字，很难看。
+           浮层必须自己是不透明的：这里明确写实色，再用一层柔和的边框和阴影把层次拉开，
+           不依赖主题变量是否透明。暗色模式靠 dark: 前缀换底色。 */
+        className="w-full max-w-md rounded-2xl border border-[var(--border-default)] bg-white shadow-2xl dark:bg-[#17324E]"
         // 点内容区不该把浮层关掉
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 px-5 pt-5">
-          <div>
+        {/* 标题一行、副标题单独一行铺满：这句介绍有一整句话那么长，
+            和标题挤在同一行会把关闭按钮顶出可视区。 */}
+        <div className="px-5 pt-5">
+          <div className="flex items-start justify-between gap-3">
             <h3 className="fs-md font-semibold text-[var(--text-primary)]">{t('support.title')}</h3>
-            <p className="fs-xs text-[var(--text-muted)] mt-1">{t('support.subtitle')}</p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="shrink-0 rounded-lg p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              aria-label={t('close')}
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="shrink-0 rounded-lg p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-            aria-label={t('close')}
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <p className="mt-2 fs-xs leading-relaxed text-[var(--text-muted)]">{t('support.subtitle')}</p>
         </div>
 
         {/* 微信 / 支付宝切换 */}
@@ -87,16 +94,18 @@ export function SupportDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="px-5 pb-5 pt-4">
-          <div className="flex justify-center rounded-xl bg-white p-2">
-            {/* 图没放好时只会显示一个破损图，不会把整页搞坏 */}
+          <div className="flex justify-center">
+            {/* 图本身已经是白底的二维码块，外面不再套一层白框，免得又厚一圈 */}
             <img
               src={active.src}
               alt={t('support.imageAlt', { name: active.label })}
-              className="h-64 w-auto rounded object-contain"
+              className="h-64 w-auto rounded-xl object-contain"
             />
           </div>
-          <p className="mt-4 fs-xs leading-relaxed text-[var(--text-muted)]">{t('support.desc')}</p>
-          <p className="mt-2 fs-xs text-center text-[var(--text-faint)]">{t('support.footnote')}</p>
+          {/* 第一句是邀请，语气轻一点、居中，放在码下面正好接住 */}
+          <p className="mt-4 fs-sm text-center leading-relaxed text-[var(--text-primary)]">{t('support.desc')}</p>
+          {/* 第二句是免责说明：字号压小、颜色最淡，让正文（邀请）站在前面 */}
+          <p className="mt-3 fs-xs leading-relaxed text-[var(--text-faint)]">{t('support.desc2')}</p>
         </div>
       </div>
     </div>,

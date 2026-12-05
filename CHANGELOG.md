@@ -4,6 +4,11 @@ English version. See [中文](CHANGELOG-zh.md).
 
 This software is developed and maintained independently; earlier release history is no longer listed.
 
+## v2.42.0
+
+- The tip window no longer uses a see-through background. Under the glass theme the page text behind it bled through, leaving other people's words smeared around the QR code.
+- The tip window's copy now reads as one clear statement: what this app is, why you might support it, and that donating changes nothing.
+
 ## v2.41.0
 
 - The tip entry moved to the title bar, right next to Settings; tapping it opens both the WeChat and Alipay QR codes, whichever you prefer.

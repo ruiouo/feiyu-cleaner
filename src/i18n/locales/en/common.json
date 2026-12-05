@@ -14,14 +14,14 @@
   "deleting": "Deleting",
   "close": "Close",
   "support": {
-    "entryTitle": "Buy the author a coffee",
-    "title": "Buy the author a coffee",
-    "subtitle": "Free, no ads, never goes online",
+    "entryTitle": "Buy me a drink",
+    "title": "Buy me a drink",
+    "subtitle": "Feiyu Cleaner is a free disk cleaner built on DSH — no ads, no tricks, just a safe and painless way to free up space on your drive.",
     "wechat": "WeChat",
     "alipay": "Alipay",
     "imageAlt": "{{name}} payment QR code",
-    "desc": "It was never meant to earn anything, and nobody is expected to pay. If it genuinely freed up a few tens of gigabytes for you, scan this if you feel like it. Not doing so changes nothing — every feature stays unlocked.",
-    "footnote": "Entirely optional. Thanks for using it."
+    "desc": "If Feiyu Cleaner has helped you, you are welcome to buy me a bottle of something nice through the option below",
+    "desc2": "Donations are entirely voluntary and unlock nothing — every feature is free whether you donate or not. Thank you for your support!"
   },
   "open": "Open",
   "retry": "Retry",
