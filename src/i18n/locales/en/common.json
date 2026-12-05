@@ -13,6 +13,16 @@
   "delete": "Clean",
   "deleting": "Deleting",
   "close": "Close",
+  "support": {
+    "entryTitle": "Buy the author a coffee",
+    "title": "Buy the author a coffee",
+    "subtitle": "Free, no ads, never goes online",
+    "wechat": "WeChat",
+    "alipay": "Alipay",
+    "imageAlt": "{{name}} payment QR code",
+    "desc": "It was never meant to earn anything, and nobody is expected to pay. If it genuinely freed up a few tens of gigabytes for you, scan this if you feel like it. Not doing so changes nothing — every feature stays unlocked.",
+    "footnote": "Entirely optional. Thanks for using it."
+  },
   "open": "Open",
   "retry": "Retry",
   "save": "Save",

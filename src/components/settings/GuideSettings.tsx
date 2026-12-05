@@ -3,12 +3,15 @@
 // 【肥鱼优化 改造说明】说明列表原来覆盖 12 个模块，模块裁到 4 个之后
 // 必须同步裁掉，否则用户会在这里看到界面上已经不存在的功能。
 
-import { BookOpen, FileBox, HardDrive, MessageCircle, Package, Shield, ShieldCheck, Zap } from 'lucide-react';
+import { BookOpen, FileBox, FolderOutput, HardDrive, MessageCircle, Package, Shield, ShieldCheck, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+// 顺序与界面上的模块顺序一致：清垃圾、深度清理、搬家、硬盘、聊天缓存、卸载残留。
+// 搬家早先漏在这里 —— 界面上已经有的功能，说明页里找不到，用户会以为它没做完。
 const GUIDE_ITEMS = [
   { key: 'scan', icon: Zap },
   { key: 'bigFiles', icon: FileBox },
+  { key: 'move', icon: FolderOutput },
   { key: 'diskInfo', icon: HardDrive },
   { key: 'social', icon: MessageCircle },
   { key: 'leftovers', icon: Package },

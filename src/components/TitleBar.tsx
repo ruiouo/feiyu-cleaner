@@ -4,9 +4,10 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Copy, Minus, Square, X, Settings } from 'lucide-react';
+import { Copy, Minus, Square, X, Settings, Coffee } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AdminRelaunchButton } from './AdminRelaunchButton';
+import { SupportDialog } from './SupportDialog';
 
 interface TitleBarProps {
   onSettingsClick: () => void;
@@ -18,6 +19,8 @@ export function TitleBar({ onSettingsClick }: TitleBarProps) {
   const { t } = useTranslation('ui');
   const { t: commonT } = useTranslation('common');
   const [isMaximized, setIsMaximized] = useState(false);
+  /** 赞助打赏浮层是否打开。默认关着 —— 标题栏只占一个图标，不打断任何操作。 */
+  const [showSupport, setShowSupport] = useState(false);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const appWindowRef = useRef(getCurrentWindow());
   const appWindow = appWindowRef.current;
@@ -128,8 +131,19 @@ export function TitleBar({ onSettingsClick }: TitleBarProps) {
         <AdminRelaunchButton />
       </div>
 
-      {/* 右侧：设置 + 窗口控制按钮 - 极简风格 */}
+      {/* 右侧：赞助 + 设置 + 窗口控制按钮 - 极简风格 */}
       <div className="flex items-center h-full">
+        {/* 赞助打赏。挨着设置放：一眼能看到在哪，但只占一个图标，不打断操作。 */}
+        <button
+          data-window-control
+          data-titlebar-control
+          onClick={() => setShowSupport(true)}
+          className="h-full px-3 flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--brand-green)] hover:bg-[var(--bg-hover)] transition-colors"
+          title={commonT('support.entryTitle')}
+        >
+          <Coffee className="w-4 h-4" />
+        </button>
+
         {/* 设置按钮 - Ghost 风格 */}
         <button
           data-window-control
@@ -178,6 +192,10 @@ export function TitleBar({ onSettingsClick }: TitleBarProps) {
           <X className="w-4 h-4" />
         </button>
       </div>
+
+      {/* 赞助浮层挂在标题栏里：它只由这个按钮打开，状态放这儿最直接。
+          浮层自己会 createPortal 到 body，不受标题栏的布局影响。 */}
+      {showSupport && <SupportDialog onClose={() => setShowSupport(false)} />}
     </div>
   );
 }

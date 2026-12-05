@@ -4,6 +4,12 @@ English version. See [中文](CHANGELOG-zh.md).
 
 This software is developed and maintained independently; earlier release history is no longer listed.
 
+## v2.41.0
+
+- The tip entry moved to the title bar, right next to Settings; tapping it opens both the WeChat and Alipay QR codes, whichever you prefer.
+- The usage guide now covers Move — the feature has been on screen all along but was missing from the guide. "Large files" was also renamed to what the page is actually called now, Deep clean, and its description was rewritten to match how it really behaves.
+- The author block on the About page is down to the credit itself, with a new Source code row that turns into a link once the repository exists (it reads "Not public yet" for now).
+
 ## v2.40.0
 
 - The About page now has a "Who made this" block naming the author, ruiouo.

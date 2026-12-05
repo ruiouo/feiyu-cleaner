@@ -23,13 +23,8 @@
     "nameDescription": "Fatfish is the name of the little blue fish — it ambles along swallowing the clutter on your disks. Cleaner says it does that one job and nothing else. No security suite, no system tweaks: it just makes room where room should be made.",
     "authorSection": "Who made this",
     "author": "Author",
-    "authorNote": "Written by one person — no team, no company. Hope it serves you well.",
-    "supportSection": "Buy the author a coffee",
-    "supportTitle": "Feel like buying the author a coffee?",
-    "supportHint": "Tap to see the QR code",
-    "supportDesc": "This app is free, has no ads, never goes online, and was never meant to earn anything. If it genuinely freed up a few tens of gigabytes for you, you are welcome to scan this. Not doing so changes nothing — every feature stays unlocked.",
-    "supportImageAlt": "WeChat payment QR code",
-    "supportFootnote": "Optional, entirely up to you."
+    "repo": "Source code",
+    "repoNotYet": "Not public yet"
   },
   "close": "Close settings",
   "tabs": {
@@ -195,8 +190,12 @@
         "desc": "Scans the usual clutter: system temp files, browser caches, packages left by Windows updates. Nothing is deleted while it scans — you tick what goes once the list is up."
       },
       "bigFiles": {
-        "title": "Large files",
-        "desc": "Pick a drive and it lists the biggest files on it. Check the path and type before deleting — some things that look like junk are system files or something important you forgot about."
+        "title": "Deep clean",
+        "desc": "Scans one drive at a time and sorts what takes up room into five sections: programs and games, moved elsewhere, large files, caches, photos and documents. Removing a whole program folder leaves things far cleaner than deleting file by file."
+      },
+      "move": {
+        "title": "Move",
+        "desc": "Exactly the same scan as Deep clean, the same list. The only difference is that nothing is deleted: items go to another drive and a pointer stays behind, so programs still open and you can move things back at any time."
       },
       "diskInfo": {
         "title": "Disks",
