@@ -4,6 +4,10 @@ English version. See [中文](CHANGELOG-zh.md).
 
 This software is developed and maintained independently; earlier release history is no longer listed.
 
+## v2.44.0
+
+- The tip window is down to the essentials: retitled to "Buy the author a drink", the app blurb removed, and the invitation moved up under the title.
+
 ## v2.43.1
 
 - The Alipay code was cropped slightly off-axis and came out looking squashed; both codes are now properly square.

@@ -62,8 +62,9 @@ export function SupportDialog({ onClose }: { onClose: () => void }) {
         // 点内容区不该把浮层关掉
         onClick={(event) => event.stopPropagation()}
       >
-        {/* 标题一行、副标题单独一行铺满：这句介绍有一整句话那么长，
-            和标题挤在同一行会把关闭按钮顶出可视区。 */}
+        {/* 标题一行；下面是邀请句，占原来「基于 DSH 打造…」那段的位置。
+            那段软件介绍已按作者要求删掉 —— 进这个窗口的人已经知道自己在用什么，
+            再念一遍简介只是挡路。 */}
         <div className="px-5 pt-5">
           <div className="flex items-start justify-between gap-3">
             <h3 className="fs-md font-semibold tracking-wide support-title">{t('support.title')}</h3>
@@ -76,7 +77,7 @@ export function SupportDialog({ onClose }: { onClose: () => void }) {
               <X className="h-4 w-4" />
             </button>
           </div>
-          <p className="mt-2 fs-xs leading-relaxed text-[var(--text-muted)] support-sub">{t('support.subtitle')}</p>
+          <p className="mt-2 fs-sm leading-relaxed text-[var(--text-muted)] support-lead">{t('support.desc')}</p>
         </div>
 
         {/* 微信 / 支付宝切换 */}
@@ -115,10 +116,9 @@ export function SupportDialog({ onClose }: { onClose: () => void }) {
               />
             </div>
           </div>
-          {/* 第一句是邀请，语气轻一点、居中，放在码下面正好接住 */}
-          <p className="mt-4 fs-sm text-center leading-relaxed text-[var(--text-primary)] support-lead">{t('support.desc')}</p>
-          {/* 第二句是免责说明：字号压小、颜色最淡，让正文（邀请）站在前面 */}
-          <p className="mt-3 fs-xs leading-relaxed text-[var(--text-faint)] support-note">{t('support.desc2')}</p>
+          {/* 二维码下面只留免责说明。原来那句邀请已经移到标题下面了，
+              同一句话在这儿再说一遍是重复。 */}
+          <p className="mt-4 fs-xs leading-relaxed text-[var(--text-faint)] support-note">{t('support.desc2')}</p>
         </div>
       </div>
     </div>,
