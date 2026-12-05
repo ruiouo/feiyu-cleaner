@@ -13,6 +13,7 @@ $OutputEncoding = [System.Text.UTF8Encoding]::new()
 
 Never retry because of garbled console output.
 - 项目目录 `E:\ai\game1` 带低完整性标签：复制进去的安装包/可执行文件会继承它，运行时写不进 `%LOCALAPPDATA%` 且不报错。测安装或跑打包产物时先放到 `Downloads` 或 `E:\` 根目录，不要在项目目录里直接运行。
+- **同一标签也会让单元测试假失败**：`cargo test` 把测试程序编进 `target\` 下，继承低完整性；低完整性进程写不进中完整性的 Temp 目录，于是所有「要建临时目录」的测试都报「拒绝访问」，看起来像几十个测试挂了，其实一行代码都没错。跑后端测试统一用 `scripts/test-backend.cmd`（它把构建目录指到系统 Temp 下、不带标签的地方），不要在项目目录里直接 `cargo test`。
 - 在 Git Bash 中调用 Windows 原生命令时，注意参数会被路径转换吃掉（例如 `taskkill //F` 看似执行实则无效）；结束进程、查进程等操作改用 PowerShell 的 `Get-Process` / `Stop-Process`。
 - 装新版本前先确认旧实例已关闭：管理员权限启动的实例会锁住主 exe，静默安装看似成功，实际只更新了卸载程序、主 exe 仍是旧版；本会话无权限结束的实例要请用户手动关闭。
 If output contains unreadable characters, inspect the exit code first.
