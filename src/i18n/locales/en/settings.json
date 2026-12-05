@@ -20,7 +20,16 @@
     "uptimeValue": "{{days}} days, {{hours}} h {{minutes}} min",
     "systemInfoFailed": "Could not read this PC",
     "nameSection": "Why it is called Fatfish Cleaner",
-    "nameDescription": "Fatfish is the name of the little blue fish — it ambles along swallowing the clutter on your disks. Cleaner says it does that one job and nothing else. No security suite, no system tweaks: it just makes room where room should be made."
+    "nameDescription": "Fatfish is the name of the little blue fish — it ambles along swallowing the clutter on your disks. Cleaner says it does that one job and nothing else. No security suite, no system tweaks: it just makes room where room should be made.",
+    "authorSection": "Who made this",
+    "author": "Author",
+    "authorNote": "Written by one person — no team, no company. Hope it serves you well.",
+    "supportSection": "Buy the author a coffee",
+    "supportTitle": "Feel like buying the author a coffee?",
+    "supportHint": "Tap to see the QR code",
+    "supportDesc": "This app is free, has no ads, never goes online, and was never meant to earn anything. If it genuinely freed up a few tens of gigabytes for you, you are welcome to scan this. Not doing so changes nothing — every feature stays unlocked.",
+    "supportImageAlt": "WeChat payment QR code",
+    "supportFootnote": "Optional, entirely up to you."
   },
   "close": "Close settings",
   "tabs": {

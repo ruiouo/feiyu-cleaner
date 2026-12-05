@@ -4,6 +4,11 @@ English version. See [中文](CHANGELOG-zh.md).
 
 This software is developed and maintained independently; earlier release history is no longer listed.
 
+## v2.40.0
+
+- The About page now has a "Who made this" block naming the author, ruiouo.
+- The About page now has "Buy the author a coffee", which opens a WeChat payment QR code. It stays folded until you tap it, and not using it affects nothing.
+
 ## v2.39.1
 
 - The Move page and Deep clean now cover exactly the same range: whatever Deep clean locks (the system folder, and a handful of system files at the root of the drive), Move locks too; everything else can be moved. Previously a file at the drive root such as `swapfile.sys` was locked in Deep clean but could be ticked on the Move page — the two pages now agree.

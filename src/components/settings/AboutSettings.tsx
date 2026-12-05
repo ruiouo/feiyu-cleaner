@@ -6,7 +6,7 @@
 // ============================================================================
 
 import { useEffect, useState } from 'react';
-import { Cpu, HardDrive, HelpCircle, Info, Monitor as MonitorIcon, RefreshCw, User, Clock } from 'lucide-react';
+import { Cpu, HardDrive, HelpCircle, Info, Monitor as MonitorIcon, RefreshCw, User, Clock, Heart, ChevronDown } from 'lucide-react';
 import { getVersion } from '@tauri-apps/api/app';
 import { getDistributionChannel, getSystemInfo, type DistributionChannel, type SystemInfo } from '../../api/commands';
 import { formatSize } from '../../utils/format';
@@ -19,6 +19,8 @@ export function AboutSettings() {
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
   const [loadingSystemInfo, setLoadingSystemInfo] = useState(true);
   const [distributionChannel, setDistributionChannel] = useState<DistributionChannel>('installer');
+  /** 赞助打赏那块是否展开。默认收起 —— 用户来关于页多半只看版本，不该一进来就被收款码挡着。 */
+  const [showSupport, setShowSupport] = useState(false);
 
   // 获取应用版本号和系统信息
   useEffect(() => {
@@ -154,6 +156,68 @@ export function AboutSettings() {
         </h4>
         <div className="glass-block bg-[var(--bg-main)] rounded-2xl p-5">
           <p className="fs-sm text-[var(--text-secondary)] leading-relaxed">{t('about.nameDescription')}</p>
+        </div>
+      </div>
+
+      {/* 作者署名：单独一块，而不是只写在页脚印版权行里。
+          「这软件是谁做的」是用户看到好用时最先想知道的一句话，藏在页脚小字里等于没写。 */}
+      <div className="space-y-3">
+        <h4 className="fs-xs font-medium text-[var(--text-muted)] uppercase tracking-wider flex items-center gap-2">
+          <User className="w-3.5 h-3.5" />
+          {t('about.authorSection')}
+        </h4>
+        <div className="glass-block bg-[var(--bg-main)] rounded-2xl p-5">
+          <div className="flex items-center justify-between">
+            <span className="fs-sm text-[var(--text-secondary)]">{t('about.author')}</span>
+            <span className="fs-sm font-semibold text-[var(--text-primary)]">ruiouo</span>
+          </div>
+          <p className="fs-xs text-[var(--text-faint)] mt-2 leading-relaxed">{t('about.authorNote')}</p>
+        </div>
+      </div>
+
+      {/* 赞助打赏。
+          【为什么用折叠，而不是直接摊开二维码】
+          这是个工具软件，用户打开关于页多半只是想看看版本号；一进来就撞上一张收款码，
+          像是被拦着要钱。默认收起，愿意的人自己点开，两边都不别扭。
+          【为什么图放在 public/donate 而不是打包进代码】
+          图片是二进制，内联进 js 会把安装包撑大，而且以后换收款码还得重新编译。 */}
+      <div className="space-y-3">
+        <h4 className="fs-xs font-medium text-[var(--text-muted)] uppercase tracking-wider flex items-center gap-2">
+          <Heart className="w-3.5 h-3.5" />
+          {t('about.supportSection')}
+        </h4>
+        <div className="glass-block bg-[var(--bg-main)] rounded-2xl p-5">
+          <button
+            type="button"
+            onClick={() => setShowSupport((current) => !current)}
+            className="flex w-full items-center justify-between gap-3 text-left"
+          >
+            <span>
+              <span className="fs-sm text-[var(--text-primary)]">{t('about.supportTitle')}</span>
+              <span className="fs-xs text-[var(--text-faint)] mt-0.5 block">{t('about.supportHint')}</span>
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 shrink-0 text-[var(--text-muted)] transition-transform ${showSupport ? 'rotate-180' : ''}`}
+            />
+          </button>
+          {showSupport && (
+            <div className="mt-4 space-y-3">
+              <p className="fs-sm text-[var(--text-secondary)] leading-relaxed">{t('about.supportDesc')}</p>
+              {/* 收款码：路径固定为 public 下的 donate/wechat.png。
+                  用户把自己的微信收款码存成这个文件名即可，不需要改代码。
+                  图没放好时浏览器只显示一个破损图，不会把页面搞坏。 */}
+              <div className="flex justify-center">
+                <img
+                  src="/donate/wechat.png"
+                  alt={t('about.supportImageAlt')}
+                  className="h-52 w-52 rounded-xl border border-[var(--border-muted)] object-contain"
+                />
+              </div>
+              <p className="fs-xs text-[var(--text-faint)] text-center leading-relaxed">
+                {t('about.supportFootnote')}
+              </p>
+            </div>
+          )}
         </div>
       </div>
 

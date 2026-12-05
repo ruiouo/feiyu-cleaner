@@ -20,7 +20,16 @@
     "uptimeValue": "{{days}} 天 {{hours}} 小时 {{minutes}} 分钟",
     "systemInfoFailed": "读不到这台电脑的信息",
     "nameSection": "为什么叫肥鱼清理",
-    "nameDescription": "「肥鱼」是这条小蓝鱼的名字 —— 它不慌不忙地把磁盘上的杂物吞掉；「清理」说明它只做这一件事。我们不做安全卫士、不改系统设置，只帮你把该腾的地方腾出来。"
+    "nameDescription": "「肥鱼」是这条小蓝鱼的名字 —— 它不慌不忙地把磁盘上的杂物吞掉；「清理」说明它只做这一件事。我们不做安全卫士、不改系统设置，只帮你把该腾的地方腾出来。",
+    "authorSection": "谁做的",
+    "author": "作者",
+    "authorNote": "一个人写的，没团队、没公司。用着顺手就好。",
+    "supportSection": "请作者喝杯奶茶",
+    "supportTitle": "想请作者喝杯奶茶？",
+    "supportHint": "点开看收款码",
+    "supportDesc": "这软件一直免费、无广告、不联网，也没打算靠它挣钱。如果它真的帮你腾出了几十个 G，愿意的话可以扫一下。不给也完全没影响，功能一样全。",
+    "supportImageAlt": "微信收款码",
+    "supportFootnote": "扫码打赏，全凭自愿。"
   },
   "close": "关掉设置",
   "tabs": {
