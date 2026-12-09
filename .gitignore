@@ -96,3 +96,4 @@ release.ps1
 
 # 调试时截的界面图，不属于项目
 .dsh-pilot
+.github/workflows/
