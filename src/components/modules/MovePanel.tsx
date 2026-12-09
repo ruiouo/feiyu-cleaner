@@ -904,7 +904,17 @@ export function MovePanel({
         setLastFailures([]);
         setLastCancelled(false);
         try {
-            const result = MOVE_USE_MOCK ? buildMockMoveResult(paths) : await moveDiskUnits(paths, targetDrive);
+            // 把扫描时已算好的体积一起带过去：后端据此跳过两次全量目录遍历，
+            // 大目录搬家时不会在「算空间 / 算进度分母」这一步白卡十几秒。
+            const knownSizes: Record<string, number> = {};
+            for (const unit of units) {
+                if (selectedPaths.has(unit.path) && unit.size > 0) {
+                    knownSizes[unit.path] = unit.size;
+                }
+            }
+            const result = MOVE_USE_MOCK
+                ? buildMockMoveResult(paths)
+                : await moveDiskUnits(paths, targetDrive, knownSizes);
             if (result.moved.length > 0) {
                 const movedSet = new Set(result.moved);
                 // 搬走的整块东西原位置已经成了联接，留着只会让人以为还能搬一次。

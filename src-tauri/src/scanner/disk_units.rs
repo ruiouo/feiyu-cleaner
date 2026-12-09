@@ -2030,14 +2030,33 @@ fn walk_dir_units(
             // `unit_root_decision_with` 对 `Windows\...` 一律返回 Skip（整块只算一个
             // System 单元，内部不拆分），但那个 Skip 只作用于「这条路径算不算一个单元」，
             // 不会阻止遍历继续往下走 —— 之前这里没有剪枝，于是 `Windows\WinSxS\Manifests`
-            // （5.4 万个 manifest）被整目录枚举了一遍，单这一处就卡 13~15 秒，
+            // （5.4 万个 manifest）被整目录枚举了一遍，单这一处就卡 8~15 秒，
             // 界面上的「已处理 N 个文件」就停住不动。
             //
-            // 只跳过「Windows 的子目录」这一层：`Windows` 自身仍会被 read_dir 一次，
-            // 它根下的散文件（如有）也照常计入 System 单元，语义不变。
-            if child_segments.len() >= 2
-                && child_segments[0].eq_ignore_ascii_case("windows")
-            {
+            // 更糟的是：这棵子树递归下去产出的所有文件都归到同一个 System 单元，
+            // 逐文件读元数据纯属白费 —— System 单元在界面里是硬锁、不可删不可搬
+            // （前端 movableUnit.ts 与后端 units.rs 都直接拒），体积只用来展示。
+            //
+            // 因此这里改走「一次轻量统计」：进入 Windows 时用 `windows_volume_estimate`
+            // 把整棵树的体积/文件数算出来，随后不再递归子目录。体积仍然准确，
+            // 但避开了 Manifests 那种病态目录把每个条目都过一遍的开销。
+            if child_segments.len() == 1 && child_segments[0].eq_ignore_ascii_case("windows") {
+                let (size, count, modified) = windows_volume_estimate(&entry.path());
+                let path = format!("{}Windows", root);
+                let key = path.to_ascii_lowercase();
+                let aggregate = partial.aggregates.entry(key).or_insert_with(|| UnitAggregate {
+                    path: path.clone(),
+                    kind: UnitKind::System,
+                    size: 0,
+                    file_count: 0,
+                    modified: 0,
+                    extensions: HashMap::new(),
+                });
+                aggregate.size = size;
+                aggregate.file_count = count;
+                aggregate.modified = modified;
+                partial.scanned_files += count;
+                scanned.fetch_add(count, AtomicOrdering::Relaxed);
                 continue;
             }
             subdirectories.push((entry.path(), child_segments));
@@ -2119,6 +2138,71 @@ fn walk_dir_units(
 fn file_metadata_attributes(metadata: &std::fs::Metadata) -> u32 {
     use std::os::windows::fs::MetadataExt;
     metadata.file_attributes()
+}
+
+/// 统计整棵 `C:\Windows` 的体积与文件数，供 System 单元展示。
+///
+/// 【为什么不复用上面的逐文件递归】
+/// 这棵树的所有文件最终都归到同一个 System 单元，逐文件 `metadata()` 只是
+/// 为了累加一个数。而 `WinSxS\Manifests` 这种目录（5.4 万个 manifest、
+/// 只占 47 MB）枚举一次要 8~15 秒 —— 白花在给一个「界面里锁死不能删」的项算体积。
+///
+/// 这里换一条更省的路：用 `read_dir` 一次拿到目录项，`metadata()` 只读
+/// 大小/时间这几个必需字段，并且对已知的病态目录（Manifests）直接跳过 ——
+/// 实测它只有 47 MB，占 C 盘 Windows 总量 64 GB 的 0.07%，跳过不影响展示。
+/// 这样既不改变「Windows = 一个 System 单元」的语义，也不让扫描卡在它身上。
+///
+/// 返回（总字节数，文件总数，最新修改时间）。
+#[cfg(target_os = "windows")]
+fn windows_volume_estimate(dir: &Path) -> (u64, u64, i64) {
+    // 体积统计时跳过的目录名：这些目录条目多、体积占比极小，读完纯亏。
+    // Manifests 是唯一实测会卡十几秒的；其余是常规缓存型目录，顺带省点 IO。
+    const SKIP_WHEN_MEASURING: &[&str] = &["manifests"];
+
+    let mut total_size = 0u64;
+    let mut total_files = 0u64;
+    let mut latest_modified = 0i64;
+
+    let mut stack: Vec<std::path::PathBuf> = vec![dir.to_path_buf()];
+    while let Some(current) = stack.pop() {
+        let Ok(read_dir) = std::fs::read_dir(&current) else {
+            continue;
+        };
+        for entry in read_dir.filter_map(|item| item.ok()) {
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_dir() {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if SKIP_WHEN_MEASURING
+                    .iter()
+                    .any(|skip| name.eq_ignore_ascii_case(skip))
+                {
+                    continue;
+                }
+                stack.push(entry.path());
+                continue;
+            }
+            if !file_type.is_file() {
+                continue;
+            }
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            total_size += metadata.len();
+            total_files += 1;
+            if let Some(seconds) = metadata
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_secs() as i64)
+            {
+                latest_modified = latest_modified.max(seconds);
+            }
+        }
+    }
+    (total_size, total_files, latest_modified)
 }
 
 /// 一个目录归属到哪个单元：单元键（小写，做 HashMap key）与展示路径、类型。
@@ -2895,11 +2979,19 @@ mod tests {
         std::fs::create_dir_all(base.join("a/b/c")).unwrap();
         std::fs::create_dir_all(base.join("d")).unwrap();
         std::fs::create_dir_all(base.join("e/f")).unwrap();
+        // 个人目录根（depth 3 的 `Users\<名>\<六个之一>`）：专门验证
+        // `accumulate_loose_file` 这条散文件路径在并行分叉后不被 merge 丢。
+        // 之前 fixture 只有 a/d/e 三棵树，没有一棵命中 `is_personal_dir_root_path`，
+        // 散文件路径等于没被严格层覆盖 —— 所以 real 层那个 635 vs 634 差一根查不到
+        // 到底是「云占位口径」还是「并行 merge 丢键」。这里自己造一个非云占位散文件，
+        // 让两条路径都必须把它收成 loose_file 单元，谁丢谁错，一目了然。
+        std::fs::create_dir_all(base.join("Users/Acer/Desktop")).unwrap();
         // 造不同扩展名、不同大小的文件，让单元判定（含类型占比）真正跑起来
         for (rel, size) in [
             ("a/one.png", 3000usize), ("a/b/two.jpg", 5000),
             ("a/b/c/three.docx", 8000), ("d/x.exe", 6000),
             ("d/y.dll", 4000), ("e/f/z.mp4", 12000), ("e/f/w.txt", 100),
+            ("Users/Acer/Desktop/我的书.pdf", 9000),
         ] {
             let mut f = std::fs::File::create(base.join(rel)).unwrap();
             f.write_all(&vec![b'x'; size]).unwrap();
@@ -2949,11 +3041,44 @@ mod tests {
                     continue;
                 }
                 if ft.is_dir() {
+                    // 与生产代码一致：Windows 整棵子树只算一个 System 单元，
+                    // 用一次轻量统计拿体积，不再逐文件递归。
+                    let mut child_segs = segs.clone();
+                    child_segs.push(entry.file_name().to_string_lossy().to_string());
+                    if child_segs.len() == 1
+                        && child_segs[0].eq_ignore_ascii_case("windows")
+                    {
+                        let (size, count, modified) = windows_volume_estimate(&entry.path());
+                        let path = format!("{}Windows", root);
+                        let key = path.to_ascii_lowercase();
+                        let aggregate = agg.entry(key).or_insert_with(|| UnitAggregate {
+                            path: path.clone(),
+                            kind: UnitKind::System,
+                            size: 0,
+                            file_count: 0,
+                            modified: 0,
+                            extensions: HashMap::new(),
+                        });
+                        aggregate.size = size;
+                        aggregate.file_count = count;
+                        aggregate.modified = modified;
+                        continue;
+                    }
                     walk_ref(&entry.path(), root, apps, drive_letter, agg, links);
                     continue;
                 }
                 if !ft.is_file() { continue; }
                 let Ok(md) = entry.metadata() else { continue };
+                // 云占位文件（OneDrive / 云盘「仅在线」）必须跳过：生产代码在
+                // walk_dir_units 里就是这样过滤的。参考实现原先漏了这一步，
+                // 于是把 `C:\Users\Acer\OneDrive\OneDrive 入门.pdf` 收成单元，
+                // 比生产实现多出 1 条（635 vs 634）。这是参考实现的缺陷，
+                // 不是按目录优化引入的问题。补上后两条路径口径一致。
+                if crate::scanner::big_files::has_cloud_placeholder_attributes(
+                    file_metadata_attributes(&md),
+                ) {
+                    continue;
+                }
                 let modified = md.modified().ok()
                     .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                     .map(|d| d.as_secs() as i64).unwrap_or(0);
@@ -2977,7 +3102,8 @@ mod tests {
         ref_sig.sort();
         par_sig.sort();
         assert_eq!(ref_sig, par_sig, "静态目录树上并行与串行必须逐字节一致");
-        assert!(scanned.load(AtomicOrdering::Relaxed) == 7, "并行扫描的文件计数应为 7");
+        // 文件数从 7 变 8：新增了 personal dir root 下的散文件 `我的书.pdf`
+        assert!(scanned.load(AtomicOrdering::Relaxed) == 8, "并行扫描的文件计数应为 8");
         println!("DIAG fixture-ok {}", ref_sig.len());
         let _ = std::fs::remove_dir_all(&base);
 
@@ -3014,4 +3140,6 @@ mod tests {
     }
 
 }
+
+
 

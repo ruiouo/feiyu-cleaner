@@ -317,3 +317,4 @@ mod tests {
         assert!(is_system_protected_path(r"C:\Windows\Temp\a.tmp").is_none());
     }
 }
+

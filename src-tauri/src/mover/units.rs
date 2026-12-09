@@ -530,9 +530,23 @@ fn restore_one_file(source: &Path, target: &Path) -> Result<u64, String> {
 
 /// 估算一批单元总共要占多少字节。提前问一句，别搬到一半才说装不下。
 fn estimate_needed(paths: &[String]) -> u64 {
+    estimate_needed_with_sizes(paths, &std::collections::HashMap::new())
+}
+
+/// 带已知体积的空间预检：命中前端传来的大小时直接用，缺的才 `measure_dir`。
+fn estimate_needed_with_sizes(
+    paths: &[String],
+    known_sizes: &std::collections::HashMap<String, u64>,
+) -> u64 {
     paths
         .iter()
         .map(|path| {
+            // 前端扫描时已经量过体积，命中就直接用，省一次全量遍历。
+            if let Some(&size) = known_sizes.get(path) {
+                if size > 0 {
+                    return size;
+                }
+            }
             let source = Path::new(path);
             match fs::metadata(source) {
                 Ok(metadata) if metadata.is_dir() => measure_dir(source).0,
@@ -550,13 +564,33 @@ pub fn move_units(
     paths: Vec<String>,
     target_drive: String,
 ) -> Result<UnitMoveResult, String> {
+    move_units_with_sizes(window, paths, target_drive, &std::collections::HashMap::new())
+}
+
+/// 带「已知体积」的搬家入口。
+///
+/// 【为什么需要它】
+/// 前端在扫描阶段已经把每个单元的体积算进 `DiskUnit.size` 了。之前搬家又用
+/// `measure_dir` 把同一个目录重新遍历两遍（`estimate_needed` 算空间、`move_one_unit`
+/// 算进度分母），对于 `WinSxS\Manifests` 那种 5 万条目的病态目录，每遍历一次就是
+/// 十几秒，用户看到的就是「点搬走，卡半天没动静」。
+///
+/// 现在前端把扫描得到的体积一起传进来：命中就直接用，省掉这两次全量遍历。
+/// 没传（或传了 0）的项仍然回退到 `measure_dir`，行为不变。
+pub fn move_units_with_sizes(
+    window: &Window,
+    paths: Vec<String>,
+    target_drive: String,
+    known_sizes: &std::collections::HashMap<String, u64>,
+) -> Result<UnitMoveResult, String> {
     let started = Instant::now();
     let drive = normalize_drive_letter(&target_drive)?;
     if paths.is_empty() {
         return Err("没有选中要搬走的内容".to_string());
     }
 
-    let needed = estimate_needed(&paths);
+    // 空间预检：优先用前端带来的体积，缺的才现量。
+    let needed = estimate_needed_with_sizes(&paths, known_sizes);
     let free = query_free_space(&drive)?;
     if free < needed {
         return Err(format!(
@@ -577,7 +611,8 @@ pub fn move_units(
         }
 
         let source = PathBuf::from(source_path);
-        match move_one_unit(window, &source, &drive, index + 1, total) {
+        let known = known_sizes.get(source_path).copied().filter(|&size| size > 0);
+        match move_one_unit(window, &source, &drive, index + 1, total, known) {
             Ok(size) => {
                 result.moved.push(source_path.clone());
                 result.moved_size = result.moved_size.saturating_add(size);
@@ -635,6 +670,7 @@ fn move_one_unit(
     target_drive: &str,
     index: usize,
     total: usize,
+    known_size: Option<u64>,
 ) -> Result<u64, String> {
     let is_dir = validate_source(source, target_drive)?;
     let target = unit_target_path_for(source, target_drive)?;
@@ -646,7 +682,13 @@ fn move_one_unit(
 
     let size = if is_dir {
         // 目录：原位置留联接（软件照旧从原路径读到数据），走 revert 的六步搬法。
-        let total_size = measure_dir(source).0;
+        //
+        // 进度分母优先用前端扫描时已算好的体积；没有才现量。这一步以前无条件
+        // `measure_dir`，遇到五万条目的目录光算分母就要十几秒，用户以为程序卡了。
+        let total_size = match known_size {
+            Some(size) if size > 0 => size,
+            _ => measure_dir(source).0,
+        };
         let mut last_emit = Instant::now();
         let mut copied = 0u64;
         let mut report = |bytes: u64| {

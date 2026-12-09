@@ -243,6 +243,7 @@ pub async fn move_disk_units(
     window: Window,
     paths: Vec<String>,
     target_drive: String,
+    known_sizes: Option<std::collections::HashMap<String, u64>>,
 ) -> Result<units::UnitMoveResult, String> {
     info!("开始搬磁盘单元: {} 项 → {}", paths.len(), target_drive);
     if paths.is_empty() {
@@ -250,9 +251,13 @@ pub async fn move_disk_units(
     }
     // 清掉上一轮可能残留的停止标记，否则这次一开始就会被判成已取消。
     units::reset_cancelled();
-    let result = tokio::task::spawn_blocking(move || units::move_units(&window, paths, target_drive))
-        .await
-        .map_err(|error| format!("搬磁盘单元任务异常: {}", error))??;
+    // 前端带了扫描时的体积就省掉两次全量遍历（见 move_units_with_sizes 的说明）。
+    let sizes = known_sizes.unwrap_or_default();
+    let result = tokio::task::spawn_blocking(move || {
+        units::move_units_with_sizes(&window, paths, target_drive, &sizes)
+    })
+    .await
+    .map_err(|error| format!("搬磁盘单元任务异常: {}", error))??;
 
     info!(
         "搬磁盘单元完成: 成功 {}, 失败 {}",

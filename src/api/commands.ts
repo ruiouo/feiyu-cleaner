@@ -293,8 +293,15 @@ export interface UnitMoveRecord {
  * 和 moveFiles 的区别：目录搬完原位置留联接，软件照旧从原路径读写；
  * 单文件照老规矩复制校验后删源。两种单元混在一批里也能一次搬完。
  */
-export async function moveDiskUnits(paths: string[], targetDrive: string): Promise<UnitMoveResult> {
-  return invoke<UnitMoveResult>('move_disk_units', { paths, targetDrive });
+export async function moveDiskUnits(
+  paths: string[],
+  targetDrive: string,
+  knownSizes?: Record<string, number>,
+): Promise<UnitMoveResult> {
+  // known_sizes：扫描阶段已经算好的每个单元体积。带过去后端就不用再全量遍历
+  // 一遍目录来预估空间和进度分母 —— 大目录（如含数万小文件的系统组件）
+  // 少走这两趟能省十几秒，用户不会觉得「点搬走后卡住」。
+  return invoke<UnitMoveResult>('move_disk_units', { paths, targetDrive, knownSizes });
 }
 
 /** 中途停止搬单元。生效点在两项之间，正在搬的那项会做完。 */
