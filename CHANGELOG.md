@@ -4,6 +4,10 @@ English version. See [中文](CHANGELOG-zh.md).
 
 This software is developed and maintained independently; earlier release history is no longer listed.
 
+## v2.45.0
+
+- The "Source code" row on the About page is now a real link that opens the project repository.
+
 ## v2.44.0
 
 - The tip window is down to the essentials: retitled to "Buy the author a drink", the app blurb removed, and the invitation moved up under the title.
