@@ -1038,7 +1038,7 @@ dependencies = [
 
 [[package]]
 name = "feiyu-cleaner"
-version = "2.44.0"
+version = "2.45.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
