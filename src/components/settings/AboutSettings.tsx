@@ -21,7 +21,7 @@ import i18n from '../../i18n';
  * 仓库还没建，先留空；建好之后只改这一处，下面的条目会自动变成可点的链接。
  * 空字符串时那行显示「暂未公开」，不会出现一个点不动的假链接。
  */
-const GITHUB_REPO_URL: string = '';
+const GITHUB_REPO_URL: string = 'https://github.com/ruiouo/feiyu-cleaner';
 
 export function AboutSettings() {
   const { t } = useTranslation('settings');
@@ -170,8 +170,9 @@ export function AboutSettings() {
       {/* 作者署名：单独一块，而不是只写在页脚印版权行里。
           「这软件是谁做的」是用户看到好用时最先想知道的一句话，藏在页脚小字里等于没写。
           只留署名本身，不写自我介绍 —— 一句「一个人写的没团队」对用户没有信息量。
-          GitHub 仓库暂时留空字符串，建好之后把地址填进 GITHUB_REPO_URL 这一处即可，
-          这行会自动变成可点的链接；没填就只显示「暂未公开」。 */}
+          GitHub 仓库地址填在 GITHUB_REPO_URL 这一处，这行会自动变成可点的链接；
+          之所以留成常量而不是写死在 JSX 里，是因为换账号或换仓库时只改一行就够。
+          留空时显示「暂未公开」，不会出现一个点不动的假链接。 */}
       <div className="space-y-3">
         <h4 className="fs-xs font-medium text-[var(--text-muted)] uppercase tracking-wider flex items-center gap-2">
           <User className="w-3.5 h-3.5" />
