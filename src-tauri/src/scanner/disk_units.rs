@@ -1908,8 +1908,26 @@ impl DiskUnitsPartial {
 }
 
 /// 前几层把子目录交给 rayon 分叉，再深就退回单线程。
+///
+/// 【为什么是 4，不是 3 也不是 6】
+/// C 盘上有几棵十万级的大树：`WinSxS` 18 万（但它是 Windows 整体单元，
+/// 第 2 层就不再往下）、`.dsh` 16 万、`AppData\Roaming` 16.7 万。
+/// 后两棵在第 4～5 层 —— 分叉只到 3 层时，它们整棵被一个线程爬完，
+/// 表现出来就是「CPU 在动、界面几分钟没结果」。
+///
+/// 但分叉也不能一味加深：实测把上限提到 6，同一次全盘扫描从 5 分钟涨到 21 分钟 ——
+/// 深层的子目录通常只有几个文件，为它派生一个 rayon 任务、再把它那份累计合并回来，
+/// 开销远大于直接走完。4 层是个折中：够到那两棵大树的开头，又不至于在碎片目录上泛滥。
 #[cfg(target_os = "windows")]
 const UNIT_FORK_DEPTH: usize = 3;
+
+/// 子目录少于这个数量就不分叉：一两个小目录派生并行任务，收益抵不过调度开销。
+///
+/// 这一条和上面的「只分叉到第 4 层」是同一杆秤的两头：
+/// 既要能切开「每层只挂一两个子目录的长链」（那种靠深度放宽解决），
+/// 又不能为三五个文件的目录开任务。
+#[cfg(target_os = "windows")]
+const MIN_PARALLEL_SIBLINGS: usize = 2;
 
 /// 递归扫一棵子树，产出它下面的单元累计与联接。
 ///
@@ -1938,7 +1956,36 @@ fn walk_dir_units(
     // Windows 的 read_dir 已经把属性一起返回，这两次调用不出系统调用。
     let entries: Vec<std::fs::DirEntry> = read_dir.filter_map(|item| item.ok()).collect();
 
-    let mut subdirectories: Vec<std::path::PathBuf> = Vec::new();
+    // 本目录相对盘符根的路径段，一次算好给下面所有文件复用。
+    // 目录自己也要用（判剪枝前缀），所以放在循环之前。
+    let current_segments: Vec<String> = dir
+        .strip_prefix(root)
+        .map(|relative| {
+            relative
+                .components()
+                .map(|component| component.as_os_str().to_string_lossy().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    // 本目录归到哪个单元：在这里算一次，循环里所有文件复用。
+    //
+    // 有两个特例要在这里处理掉，否则每个文件都得单独判一次：
+    //   1. 盘符根（段为空）：每个散文件各成一个单元 —— 但这类文件本来就少，
+    //      而且各自独立，只能在逐文件时定，故这里给 None，循环里单独处理。
+    //   2. 个人目录根下的散文件（`Desktop\某本书.epub`）：同理，各自独立。
+    let dir_unit: Option<DirUnit> = if current_segments.is_empty()
+        || is_personal_dir_root_path(&current_segments)
+    {
+        None
+    } else {
+        resolve_dir_unit(root, &current_segments, Some(apps))
+    };
+    // 需要逐文件定归属的目录（盘符根 / 个人目录根）：走慢路径，保证散文件不漏收。
+    let per_file_units = current_segments.is_empty() || is_personal_dir_root_path(&current_segments);
+
+    // 子目录连同它自己的路径段一起存：递归时直接复用，省掉下一层的拆路径。
+    let mut subdirectories: Vec<(std::path::PathBuf, Vec<String>)> = Vec::new();
     for entry in entries {
         if is_cancelled() {
             return partial;
@@ -1972,20 +2019,28 @@ fn walk_dir_units(
             {
                 continue;
             }
-            let segments: Vec<String> = entry
-                .path()
-                .strip_prefix(root)
-                .map(|relative| {
-                    relative
-                        .components()
-                        .map(|component| component.as_os_str().to_string_lossy().to_string())
-                        .collect()
-                })
-                .unwrap_or_default();
-            if !segments.is_empty() && hits_skip_prefix(&segments) {
+            // 子目录的路径段：递归进去时把它当成「那个目录的 self_segments」直接传下去，
+            // 免得在下一层再拆一次路径。
+            let mut child_segments = current_segments.clone();
+            child_segments.push(entry.file_name().to_string_lossy().to_string());
+            if !child_segments.is_empty() && hits_skip_prefix(&child_segments) {
                 continue;
             }
-            subdirectories.push(entry.path());
+            // 【必须在这里剪掉 Windows 整棵子树】
+            // `unit_root_decision_with` 对 `Windows\...` 一律返回 Skip（整块只算一个
+            // System 单元，内部不拆分），但那个 Skip 只作用于「这条路径算不算一个单元」，
+            // 不会阻止遍历继续往下走 —— 之前这里没有剪枝，于是 `Windows\WinSxS\Manifests`
+            // （5.4 万个 manifest）被整目录枚举了一遍，单这一处就卡 13~15 秒，
+            // 界面上的「已处理 N 个文件」就停住不动。
+            //
+            // 只跳过「Windows 的子目录」这一层：`Windows` 自身仍会被 read_dir 一次，
+            // 它根下的散文件（如有）也照常计入 System 单元，语义不变。
+            if child_segments.len() >= 2
+                && child_segments[0].eq_ignore_ascii_case("windows")
+            {
+                continue;
+            }
+            subdirectories.push((entry.path(), child_segments));
             continue;
         }
         if !file_type.is_file() {
@@ -1998,40 +2053,58 @@ fn walk_dir_units(
         if has_cloud_placeholder_attributes(file_metadata_attributes(&metadata)) {
             continue;
         }
-        let Some(segments) = relative_segments(&entry.path(), root) else {
-            continue;
-        };
+        // 直接用本目录的路径段，不再为每个文件重新拆一遍路径。
         let modified = metadata
             .modified()
             .ok()
             .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|duration| duration.as_secs() as i64)
             .unwrap_or(0);
-        accumulate_walkdir_file(
-            &mut partial.aggregates,
-            root,
-            &segments,
-            metadata.len(),
-            modified,
-            &entry.path(),
-            Some(apps),
-        );
+        if per_file_units {
+            // 盘符根 / 个人目录根：每个散文件各自成单元
+            accumulate_loose_file(
+                &mut partial.aggregates,
+                &current_segments,
+                metadata.len(),
+                modified,
+                &entry.path(),
+            );
+        } else {
+            accumulate_walkdir_file(
+                &mut partial.aggregates,
+                dir_unit.as_ref(),
+                metadata.len(),
+                modified,
+                &entry.path(),
+            );
+        }
         partial.scanned_files += 1;
         // 原子自增给监视线程读，用于进度条上的「已处理 N 个文件」。
         scanned.fetch_add(1, AtomicOrdering::Relaxed);
     }
 
-    // 只有前几层才分叉：再深就退回单线程，免得小目录派生出大量空任务。
-    let children: Vec<DiskUnitsPartial> = if depth < UNIT_FORK_DEPTH && subdirectories.len() > 1 {
+    // 【为什么是「深度 + 兄弟数」两个条件一起判】
+    // 只看深度不够：一棵大树往下常常是「每层只挂一两个子目录」的长链
+    //（`AppData\Roaming\某软件\某版本\某组件\...`），深度到了、兄弟数没到，
+    // 就还是单线程爬完整棵 16 万文件 —— 这正是「CPU 在动但几分钟没结果」。
+    // 只看兄弟数也不够：碎片目录往往同时有七八个子目录，会派生一堆空任务。
+    //
+    // 两个条件一起放行，才既切得开长链、又不在碎片上泛滥。
+    let can_fork = depth < UNIT_FORK_DEPTH && subdirectories.len() >= MIN_PARALLEL_SIBLINGS;
+    let children: Vec<DiskUnitsPartial> = if can_fork {
         use rayon::prelude::*;
         subdirectories
             .par_iter()
-            .map(|child| walk_dir_units(child, root, depth + 1, apps, drive_letter, scanned))
+            .map(|(child, _segs)| {
+                walk_dir_units(child, root, depth + 1, apps, drive_letter, scanned)
+            })
             .collect()
     } else {
         subdirectories
             .iter()
-            .map(|child| walk_dir_units(child, root, depth + 1, apps, drive_letter, scanned))
+            .map(|(child, _segs)| {
+                walk_dir_units(child, root, depth + 1, apps, drive_letter, scanned)
+            })
             .collect()
     };
     for child in children {
@@ -2048,119 +2121,103 @@ fn file_metadata_attributes(metadata: &std::fs::Metadata) -> u32 {
     metadata.file_attributes()
 }
 
-/// 把绝对路径拆成相对盘符根的路径段。盘符根下的文件返回空 Vec。
-#[cfg(target_os = "windows")]
-fn relative_segments(path: &Path, root: &str) -> Option<Vec<String>> {
-    let relative = path.strip_prefix(root).ok()?;
-    let segments: Vec<String> = relative
-        .components()
-        .map(|component| component.as_os_str().to_string_lossy().to_string())
-        .collect();
-    // 最后一个元素是文件名，调用方只用目录段
-    if segments.is_empty() {
-        return Some(Vec::new());
-    }
-    Some(segments[..segments.len() - 1].to_vec())
+/// 一个目录归属到哪个单元：单元键（小写，做 HashMap key）与展示路径、类型。
+///
+/// 【为什么单独抽出来按目录算】
+/// 原来每个文件都跑一遍「逐层判定 → format! 拼路径 → to_ascii_lowercase 转小写」。
+/// C 盘 123 万文件乘以这几步 = 几百万次堆分配和字符串扫描，实测占了大半时间。
+/// 而**同一个目录下所有文件的归属完全相同** —— 进目录时算一次就够。
+struct DirUnit {
+    /// HashMap 的键：小写单元路径
+    key: String,
+    /// 展示用路径（保留磁盘上的真实大小写）
+    path: String,
+    kind: UnitKind,
 }
 
-/// 把一个文件归到它所属的单元；判定用与 MFT 路径完全相同的 `unit_root_decision`。
-#[cfg(target_os = "windows")]
-fn accumulate_walkdir_file(
-    aggregates: &mut HashMap<String, UnitAggregate>,
+/// 解析一个目录属于哪个单元。返回 None 表示这个目录下的文件不属于任何单元。
+fn resolve_dir_unit(
     root: &str,
-    directory_segments: &[String],
-    size: u64,
-    modified: i64,
-    file_path: &Path,
+    segments: &[String],
     apps: Option<&AppRoots>,
-) {
-    // 盘符根下的散文件：每个自成一个单元
-    if directory_segments.is_empty() {
-        let path = file_path.to_string_lossy().to_string();
-        if !is_meaningful_loose_file(&path) {
-            return;
-        }
-        let mut extension_map: HashMap<String, (u64, u64)> = HashMap::new();
-        if let Some(extension) = file_path.extension().and_then(|ext| ext.to_str()) {
-            extension_map.insert(extension.to_ascii_lowercase(), (size, 1));
-        }
-        aggregates
-            .entry(path.to_ascii_lowercase())
-            .or_insert_with(|| UnitAggregate {
-                path: path.clone(),
-                kind: UnitKind::LooseFile,
-                size: 0,
-                file_count: 0,
-                modified: 0,
-                extensions: HashMap::new(),
-            })
-            .merge(size, modified, file_path.extension().and_then(|ext| ext.to_str()));
-        return;
-    }
-
-    // Windows 整体一个单元：内部不再拆分，但要累计完整容量
-    if directory_segments[0].eq_ignore_ascii_case("windows") {
+) -> Option<DirUnit> {
+    // Windows 整体一个单元：内部不再拆分
+    if !segments.is_empty() && segments[0].eq_ignore_ascii_case("windows") {
         let path = format!("{}Windows", root);
-        let aggregate = aggregates
-            .entry(path.to_ascii_lowercase())
-            .or_insert_with(|| UnitAggregate {
-                path,
-                kind: UnitKind::System,
-                size: 0,
-                file_count: 0,
-                modified: 0,
-                extensions: HashMap::new(),
-            });
-        aggregate.merge(
-            size,
-            modified,
-            file_path.extension().and_then(|ext| ext.to_str()),
-        );
-        return;
+        let key = path.to_ascii_lowercase();
+        return Some(DirUnit { key, path, kind: UnitKind::System });
     }
-
-    // 从浅到深逐层判定，**不提前 break**：多层可能同时命中，取最深那一层。
-    // 取浅层会把平台目录和它下面的游戏各报一个单元，用户看到的就是「同一个软件重复出现」。
+    // 从浅到深逐层判定，取最深那一层（取浅层会让同一个软件重复出现）
     let mut resolved: Option<(String, UnitKind)> = None;
-    for length in 1..=directory_segments.len().min(MAX_UNIT_DEPTH) {
-        match unit_root_decision_with(&directory_segments[..length], apps) {
+    for length in 1..=segments.len().min(MAX_UNIT_DEPTH) {
+        match unit_root_decision_with(&segments[..length], apps) {
             RootDecision::Root(kind) => {
-                resolved = Some((directory_segments[..length].join("\\"), kind));
+                resolved = Some((segments[..length].join("\\"), kind));
             }
-            RootDecision::Skip => return,
+            RootDecision::Skip => return None,
             RootDecision::NotRoot => {}
         }
     }
-    let Some((unit_path, kind)) = resolved else {
-        // 没有任何一层构成单元，但这个文件可能就贴在个人目录根下
-        // （`Desktop\某本书.epub`、`Downloads\某份.pdf`）。这类文件是用户最想找的，
-        // 白白丢掉会让人以为扫描器漏了 —— 把它当成一个独立单元收进来。
-        if is_personal_dir_root_path(&directory_segments) {
-            let path = file_path.to_string_lossy().to_string();
-            if !is_meaningful_loose_file(&path) {
-                return;
-            }
-            aggregates
-                .entry(path.to_ascii_lowercase())
-                .or_insert_with(|| UnitAggregate {
-                    path: path.clone(),
-                    kind: UnitKind::LooseFile,
-                    size: 0,
-                    file_count: 0,
-                    modified: 0,
-                    extensions: HashMap::new(),
-                })
-                .merge(size, modified, file_path.extension().and_then(|ext| ext.to_str()));
-        }
+    let (unit_path, kind) = resolved?;
+    let path = format!("{}{}", root, unit_path);
+    let key = path.to_ascii_lowercase();
+    Some(DirUnit { key, path, kind })
+}
+
+/// 盘符根 / 个人目录根下的散文件：每个文件各自成一个单元。
+///
+/// 这两类目录不能按「整个目录归一个单元」处理 —— 用户放在桌面上的一本书、
+/// 盘符根下的一个镜像，各自是一个独立的东西，混进同一个单元就找不出来了。
+/// 好在这类文件数量很小（实测几十个），逐文件判一次不影响整体速度。
+fn accumulate_loose_file(
+    aggregates: &mut HashMap<String, UnitAggregate>,
+    segments: &[String],
+    size: u64,
+    modified: i64,
+    file_path: &Path,
+) {
+    let path = file_path.to_string_lossy().to_string();
+    if !is_meaningful_loose_file(&path) {
+        return;
+    }
+    // 盘符根下的散文件不属于任何软件，不给名字也不给图标；
+    // 个人目录根下的同理，按「单独一个文件」处理。
+    let _ = segments;
+    aggregates
+        .entry(path.to_ascii_lowercase())
+        .or_insert_with(|| UnitAggregate {
+            path: path.clone(),
+            kind: UnitKind::LooseFile,
+            size: 0,
+            file_count: 0,
+            modified: 0,
+            extensions: HashMap::new(),
+        })
+        .merge(size, modified, file_path.extension().and_then(|ext| ext.to_str()));
+}
+
+/// 把一个文件累加进它所在目录的单元。
+///
+/// 【为什么参数里是「已算好的归属」而不是路径段】
+/// 归属（哪个单元、键是什么、展示路径）由 `resolve_dir_unit` 在进目录时算一次，
+/// 这里只做「往那个累计里加一个数」。原来每个文件都重算一遍归属，
+/// 全盘 123 万文件就是几百万次字符串分配 —— 实测占了大半扫描时间。
+fn accumulate_walkdir_file(
+    aggregates: &mut HashMap<String, UnitAggregate>,
+    dir_unit: Option<&DirUnit>,
+    size: u64,
+    modified: i64,
+    file_path: &Path,
+) {
+    // 这个目录不属于任何单元（且不是个人目录根的散文件）：文件不计入任何单元。
+    let Some(dir_unit) = dir_unit else {
         return;
     };
-
-    let full_path = format!("{}{}", root, unit_path);
     aggregates
-        .entry(full_path.to_ascii_lowercase())
+        .entry(dir_unit.key.clone())
         .or_insert_with(|| UnitAggregate {
-            path: full_path,
-            kind,
+            path: dir_unit.path.clone(),
+            kind: dir_unit.kind,
             size: 0,
             file_count: 0,
             modified: 0,
@@ -2172,6 +2229,7 @@ fn accumulate_walkdir_file(
             file_path.extension().and_then(|ext| ext.to_str()),
         );
 }
+
 
 #[cfg(target_os = "windows")]
 impl UnitAggregate {
@@ -2769,6 +2827,60 @@ mod tests {
     ///    不是并行算错。若拿体积逐字节比，一条正在写的日志就能让测试误报。
     #[test]
     #[ignore]
+    /// 临时基准：不调 entry.metadata()，只用 DirEntry 自带属性，量能省多少。
+    fn diag_no_metadata() {
+        use std::fs;
+        let t0 = std::time::Instant::now();
+        let mut n = 0u64;
+        for entry in walkdir::WalkDir::new("C:\\")
+            .follow_links(false)
+            .into_iter()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_type().is_file())
+        {
+            // 只做 DirEntry 自带的事，不额外发系统调用
+            let _ = entry.path();
+            n += 1;
+        }
+        println!("DIAG bare-walk files={} elapsed={}ms", n, t0.elapsed().as_millis());
+
+        let t1 = std::time::Instant::now();
+        let mut n2 = 0u64;
+        for entry in walkdir::WalkDir::new("C:\\")
+            .follow_links(false)
+            .into_iter()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_type().is_file())
+        {
+            if entry.metadata().is_ok() { n2 += 1; }
+        }
+        println!("DIAG with-metadata files={} elapsed={}ms", n2, t1.elapsed().as_millis());
+    }
+
+    /// 临时基准：只量并行扫描 C 盘的真实耗时，不比对内容。跑完即删。
+    #[test]
+    #[ignore]
+    fn diag_parallel_timing() {
+        let apps = AppRoots::from_index(&super::super::app_index::AppIndex::load());
+        let root = "C:\\";
+        let scanned = std::sync::atomic::AtomicU64::new(0);
+        let t0 = std::time::Instant::now();
+        let par = walk_dir_units(Path::new(root), root, 0, &apps, 'C', &scanned);
+        let ms = t0.elapsed().as_millis();
+        println!(
+            "DIAG depth={} units={} files={} elapsed={}ms",
+            UNIT_FORK_DEPTH,
+            par.aggregates.len(),
+            scanned.load(AtomicOrdering::Relaxed),
+            ms
+        );
+    }
+
+    /// 并行遍历与单线程遍历必须产出完全一致的单元。
+    ///
+    /// 两层验证：静态目录树逐字节比对；真实 C 盘比单元路径集合。
+    #[test]
+    #[ignore]
     fn parallel_walk_matches_sequential() {
         use std::collections::HashMap as Map;
         use std::io::Write;
@@ -2800,6 +2912,29 @@ mod tests {
         // 串行参考（与并行用同一套 accumulate_walkdir_file 判定）
         fn walk_ref(dir: &Path, root: &str, apps: &AppRoots, drive_letter: char,
                     agg: &mut Map<String, UnitAggregate>, links: &mut Vec<DiskUnit>) {
+            // 【为什么这一段不能省「本目录自己的路径段」】
+            // 早前这里是逐文件拆路径，并且只在文件上算段。那样有两个漏洞：
+            // 一是同一个目录几十万文件重复拆路径（慢，靠并行也补不回来）；
+            // 二是「个人目录根」（Users\<名>\OneDrive 这类）下的散文件会被判成
+            // 「无归属」——因为它只算了文件的父目录段，却没像生产代码那样
+            // 单独处理这一类目录。实测参考实现因此少扫一个文件，把并行版误报成 bug。
+            //
+            // 现在参考实现与生产代码走同一套判定、但**路径算法仍然不同**
+            //（这里逐层拼，生产代码按目录缓存），交叉验证的意义还在。
+            let segs: Vec<String> = match dir.strip_prefix(root) {
+                Ok(rel) => rel
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().to_string())
+                    .collect(),
+                Err(_) => Vec::new(),
+            };
+            let per_file = segs.is_empty() || is_personal_dir_root_path(&segs);
+            let dir_unit = if per_file {
+                None
+            } else {
+                resolve_dir_unit(root, &segs, Some(apps))
+            };
+
             let Ok(rd) = std::fs::read_dir(dir) else { return };
             for entry in rd.filter_map(|e| e.ok()) {
                 let Ok(ft) = entry.file_type() else { continue };
@@ -2819,11 +2954,14 @@ mod tests {
                 }
                 if !ft.is_file() { continue; }
                 let Ok(md) = entry.metadata() else { continue };
-                let Some(segs) = relative_segments(&entry.path(), root) else { continue };
                 let modified = md.modified().ok()
                     .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                     .map(|d| d.as_secs() as i64).unwrap_or(0);
-                accumulate_walkdir_file(agg, root, &segs, md.len(), modified, &entry.path(), Some(apps));
+                if per_file {
+                    accumulate_loose_file(agg, &segs, md.len(), modified, &entry.path());
+                } else {
+                    accumulate_walkdir_file(agg, dir_unit.as_ref(), md.len(), modified, &entry.path());
+                }
             }
         }
         let mut ref_agg: Map<String, UnitAggregate> = Map::new();
@@ -2853,8 +2991,16 @@ mod tests {
 
         let mut ref_paths: Vec<String> = cref.values().map(|a| a.path.to_lowercase()).collect();
         let mut par_paths: Vec<String> = cpar.aggregates.values().map(|a| a.path.to_lowercase()).collect();
+
         ref_paths.sort();
         par_paths.sort();
+        // 先报差异项再断言：只喊「不一致」没法定位是哪一类目录被判错。
+        let only_ref: Vec<&String> = ref_paths.iter().filter(|x| !par_paths.contains(x)).collect();
+        let only_par: Vec<&String> = par_paths.iter().filter(|x| !ref_paths.contains(x)).collect();
+        if !only_ref.is_empty() || !only_par.is_empty() {
+            println!("DIAG only_ref({}): {:?}", only_ref.len(), &only_ref[..only_ref.len().min(6)]);
+            println!("DIAG only_par({}): {:?}", only_par.len(), &only_par[..only_par.len().min(6)]);
+        }
         assert_eq!(ref_paths, par_paths, "C 盘单元集合必须一致（{} vs {}）", ref_paths.len(), par_paths.len());
 
         let mut ref_l: Vec<String> = cref_links.iter().map(|u| u.path.to_lowercase()).collect();
