@@ -4,6 +4,11 @@ English version. See [中文](CHANGELOG-zh.md).
 
 This software is developed and maintained independently; earlier release history is no longer listed.
 
+## v2.45.1
+
+- Fixed scans freezing: on the C drive the page would sit on "walking files" and never finish. Progress reporting had two threads waiting on each other; that deadlock is gone.
+- Deep clean and Move now share one scan: once either finishes, the other shows that same list instead of scanning again.
+
 ## v2.45.0
 
 - The "Source code" row on the About page is now a real link that opens the project repository.

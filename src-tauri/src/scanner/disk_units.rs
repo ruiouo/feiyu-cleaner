@@ -351,6 +351,7 @@ fn is_user_level_program_dir(segments: &[String]) -> bool {
 /// 光看目录名判断不了 `Program Files\Tencent\WeGame` 该切到 `Tencent` 还是
 /// `WeGame`：只有注册表知道软件到底装在哪一层。
 #[cfg(target_os = "windows")]
+#[derive(Clone)]
 pub(crate) struct AppRoots {
     /// 全部小写、去尾斜杠的安装目录
     lower: Vec<String>,
@@ -1776,53 +1777,72 @@ fn scan_drive_via_walkdir(
     // 与 MFT 路径同一套判定：没有登记信息就退回「第二层」老规则
     let apps = AppRoots::from_index(&super::app_index::AppIndex::load());
 
-    // 【为什么另起一个监视线程报进度】
-    // 真正的遍历现在交给 rayon 并行跑（`walk_dir_units`），它在函数返回前一直在跑，
-    // 没法在里面定时上报。所以另起一个线程，每隔一会儿去看一眼原子计数，
-    // 有变化就推一次进度。它在读线程之外的独立线程上报，不占解析线程，
-    // 不会重蹈「解析线程里 emit 卡死」那个坑。
+    // 【为什么进度由主线程自己报，而不是另起线程 emit】
+    // 早前这里起过一个监视线程，在里面定时调 `window.emit()`。那会死锁：
+    // Tauri 的 emit 在非主线程调用时要回主线程派发，而主线程此刻正卡在
+    // 等这次扫描结束 —— 两边互等，38 个线程全进 Wait，界面永远停在「正在遍历」。
+    //（这和「解析线程里 emit」是同一个坑，换了个位置又踩了一次。）
+    //
+    // 现在的做法：并行遍历本身不报进度；主线程在等待期间定期拿一次结果，
+    // 没完成就顺手 emit 一次进度。emit 发生在主线程自己身上，不存在跨线程等待。
     let scanned = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let cancelled = std::sync::Arc::new(AtomicBool::new(false));
-    let progress_handle = {
-        let scanned = std::sync::Arc::clone(&scanned);
-        let cancelled = std::sync::Arc::clone(&cancelled);
-        let window = window.clone();
+
+    let partial = {
+        // 遍历放到独立线程里跑，主线程只负责「等一会儿 + 报一次进度」，
+        // 这样界面上的数字会动，人不会以为卡死。
+        let scanned_for_worker = std::sync::Arc::clone(&scanned);
+        let cancelled_for_worker = std::sync::Arc::clone(&cancelled);
+        let root_for_worker = root.clone();
+        let apps_for_worker = apps.clone();
+        let (tx, rx) = std::sync::mpsc::channel::<DiskUnitsPartial>();
+
         std::thread::spawn(move || {
-            let mut last_emit = Instant::now();
-            while !cancelled.load(AtomicOrdering::Relaxed) {
-                std::thread::sleep(std::time::Duration::from_millis(200));
-                if cancelled.load(AtomicOrdering::Relaxed) {
-                    break;
+            let result = walk_dir_units(
+                Path::new(&root_for_worker),
+                &root_for_worker,
+                0,
+                &apps_for_worker,
+                drive_letter,
+                &scanned_for_worker,
+            );
+            let _ = tx.send(result);
+            // 结果发出后这个线程就该退场；cancelled 只是为了让外层知道可以停了。
+            cancelled_for_worker.store(true, AtomicOrdering::Relaxed);
+        });
+
+        let mut last_emit = Instant::now();
+        loop {
+            // 每 200ms 看一次：既检查有没有结果，也顺手把进度推上去。
+            match rx.recv_timeout(std::time::Duration::from_millis(200)) {
+                Ok(result) => break result,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    if last_emit.elapsed().as_millis() >= 200 {
+                        // 注意：这里是在主线程里 emit，安全。
+                        emit_progress(
+                            window,
+                            "walkdir",
+                            drive_letter,
+                            &format!("正在遍历 {} 盘文件", drive_letter),
+                            scanned.load(AtomicOrdering::Relaxed),
+                            0,
+                            "walkdir",
+                            started,
+                        );
+                        last_emit = Instant::now();
+                    }
+                    if is_cancelled() {
+                        return Err(CANCELLED_MESSAGE.to_string());
+                    }
                 }
-                let now = scanned.load(AtomicOrdering::Relaxed);
-                if last_emit.elapsed().as_millis() >= 200 {
-                    emit_progress(
-                        &window,
-                        "walkdir",
-                        drive_letter,
-                        &format!("正在遍历 {} 盘文件", drive_letter),
-                        now,
-                        0,
-                        "walkdir",
-                        started,
-                    );
-                    last_emit = Instant::now();
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    // 工作线程没送结果就退出了（panic 或被取消），按取消处理。
+                    return Err(CANCELLED_MESSAGE.to_string());
                 }
             }
-        })
+        }
     };
-
-    let partial = walk_dir_units(
-        Path::new(&root),
-        &root,
-        0,
-        &apps,
-        drive_letter,
-        &scanned,
-    );
-    // 遍历结束，通知监视线程收工，再等它退出（避免它在下一次扫描开始后还在报数）。
-    cancelled.store(true, AtomicOrdering::Relaxed);
-    let _ = progress_handle.join();
+    let _ = cancelled;
 
     if is_cancelled() {
         return Err(CANCELLED_MESSAGE.to_string());
