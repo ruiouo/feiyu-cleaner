@@ -43,7 +43,6 @@ const PROGRAM_FILES_SYSTEM_SUBDIRS: &[&str] = &[
     "program files\\windows mail",
     "program files\\reference assemblies",
     "program files\\msbuild",
-    "program files\\microsoft office",
     "program files (x86)\\windowsapps",
     "program files (x86)\\windows defender",
     "program files (x86)\\windows defender advanced threat protection",
@@ -56,6 +55,22 @@ const PROGRAM_FILES_SYSTEM_SUBDIRS: &[&str] = &[
     "program files (x86)\\windows mail",
     "program files (x86)\\reference assemblies",
     "program files (x86)\\msbuild",
+];
+
+/// 「目录本身不能删，但内部子目录可以清」的软件安装根。
+///
+/// 【为什么从 `PROGRAM_FILES_SYSTEM_SUBDIRS` 里挪出来】
+/// 原来 `microsoft office` 放在上面那张「整棵子树都锁」的表里，于是
+/// `Program Files\Microsoft Office\root\Office16\msipc\zh-CN` 这类语言包、
+/// 组件目录全被判成「系统程序目录」，界面上直接灰掉、点不动。
+/// 但 Office 是用户自己装的软件，不是 Windows 系统组件 —— 用户想清掉多余的
+/// 语言包是很正常的需求，把整棵树锁死属于误伤。
+///
+/// 正确口径和 `Program Files` 本身一致：安装根不能整个删（那是卸载，得走
+/// 系统卸载流程），但里面的一层子目录要放行。这样「清语言包 / 清缓存」能做，
+/// 「误删整个 Office」仍然被拦。
+const PROGRAM_FILES_APP_ROOTS: &[&str] = &[
+    "program files\\microsoft office",
     "program files (x86)\\microsoft office",
 ];
 
@@ -161,6 +176,13 @@ pub fn is_system_protected_path(path: &str) -> Option<&'static str> {
             return Some("系统程序目录");
         }
     }
+    // Office 这类「用户装的软件」只锁安装根本身：整根删等于卸载，要走系统卸载流程；
+    // 但里面的语言包 / 组件目录要放行（见 PROGRAM_FILES_APP_ROOTS 的说明）。
+    for sub in PROGRAM_FILES_APP_ROOTS {
+        if rest == *sub {
+            return Some("软件安装根目录");
+        }
+    }
     for sub in PROTECTED_SUB_PATHS {
         if starts_with_dir(rest, sub) {
             return Some("系统子目录");
@@ -252,6 +274,33 @@ pub fn is_rebuildable_system_cache_path(path: &str) -> bool {
 mod tests {
     use super::{is_rebuildable_system_cache_path, is_system_protected_path, is_system_windows_dir};
 
+    /// Office 是用户装的软件，不是 Windows 系统组件。
+    /// 安装根本身要锁（整根删等于卸载，得走系统卸载流程），
+    /// 但里面的语言包 / 组件目录必须能清 —— 否则用户想删多余的 zh-CN
+    /// 语言包时，界面会直接灰掉点不动。
+    #[test]
+    fn office_install_root_is_locked_but_subdirectories_are_deletable() {
+        // 安装根本身：锁
+        assert!(is_system_protected_path(r"C:\Program Files\Microsoft Office").is_some());
+        assert!(is_system_protected_path(r"C:\Program Files (x86)\Microsoft Office").is_some());
+
+        // 内部子目录：放行（这是本次修复的核心）
+        assert!(
+            is_system_protected_path(
+                r"C:\Program Files\Microsoft Office\root\Office16\msipc\zh-CN"
+            )
+            .is_none(),
+            "Office 的语言包目录不能被当成受保护的系统目录，否则界面会灰掉"
+        );
+        assert!(
+            is_system_protected_path(r"C:\Program Files\Microsoft Office\root\Office16").is_none()
+        );
+
+        // 真正的系统子树仍然要锁，别因为改了 Office 就松掉这些
+        assert!(is_system_protected_path(r"C:\Program Files\WindowsApps\SomeUwp").is_some());
+        assert!(is_system_protected_path(r"C:\Program Files\Common Files\microsoft shared\x").is_some());
+    }
+
     #[test]
     fn matches_only_explicit_cache_directory_boundaries() {
         // 只允许清理向导明确列出的目录，避免相似目录名被误放行。
@@ -317,4 +366,5 @@ mod tests {
         assert!(is_system_protected_path(r"C:\Windows\Temp\a.tmp").is_none());
     }
 }
+
 

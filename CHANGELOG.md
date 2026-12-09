@@ -4,6 +4,12 @@ English version. See [中文](CHANGELOG-zh.md).
 
 This software is developed and maintained independently; earlier release history is no longer listed.
 
+## v2.46.0
+
+- Fixed scans stalling: one folder under Windows holds 54 thousand small files and took 25 seconds just to list, so the page sat there. It is now estimated in one go, and a whole C drive scan drops from minutes to half a minute.
+- Fixed a long freeze after pressing Move: it used to recount the whole folder before starting, which on a big one cost another dozen seconds. It now uses the sizes the scan already measured.
+- Fixed unremovable extra Office language packs: the whole Microsoft Office folder was treated as a system directory and greyed out. Now only the install root is locked, and language packs or component folders inside can be cleaned normally.
+
 ## v2.45.1
 
 - Fixed scans freezing: on the C drive the page would sit on "walking files" and never finish. Progress reporting had two threads waiting on each other; that deadlock is gone.
