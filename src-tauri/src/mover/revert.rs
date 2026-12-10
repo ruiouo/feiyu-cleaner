@@ -13,7 +13,7 @@
 // ============================================================================
 
 use super::cache_dirs::measure_dir;
-use super::transfer::format_size;
+use super::transfer::{explain_io_error, format_size};
 use super::junction::{create_junction, is_junction, remove_junction, verify_junction_readable};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -101,7 +101,7 @@ pub(crate) fn move_dir_with_junction_tracked(
 
     // 第 2 步：复制。目录里的联接会被原样重建，不会漏掉挂在别处的那部分数据。
     copy_dir_with_progress(source, destination, on_bytes)
-        .map_err(|error| format!("复制失败: {}", error))?;
+        .map_err(|error| format!("复制失败: {}", explain_io_error(&error)))?;
 
     // 第 3 步：双比对。数量或体积对不上就删掉副本，原目录分毫未动。
     let (source_size, source_count) = measure_dir(source);
@@ -118,7 +118,7 @@ pub(crate) fn move_dir_with_junction_tracked(
     }
     fs::rename(source, &backup).map_err(|error| {
         let _ = fs::remove_dir_all(destination);
-        format!("无法给原目录改名（可能还有程序开着它）: {}", error)
+        format!("无法给原目录改名（可能有程序正开着它）: {}", explain_io_error(&error))
     })?;
 
     // 第 5 步：建联接。

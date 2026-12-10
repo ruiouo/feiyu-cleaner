@@ -22,6 +22,67 @@ use tauri::{Emitter, Window};
 /// 进度事件名。前端按这个名字监听。
 pub const MOVE_PROGRESS_EVENT: &str = "move:progress";
 
+/// 把系统错误翻译成用户能看懂、且能照着做的原因说明。
+///
+/// 【为什么要翻译】
+/// `fs::copy` / `fs::remove_dir_all` 失败时，`io::Error` 的 Display 是
+/// 「拒绝访问。(os error 5)」这类系统原话。用户看到「os error 5」只会以为程序坏了，
+/// 而真实原因通常是「有程序正开着这个文件夹」或者「后台服务占着它」——这两件事
+/// 他自己就能解决。
+///
+/// 【为什么放在这里】
+/// 搬家和删除两条路径都会失败，而且失败原因完全同类（占用、权限、空间）。
+/// 同一个判定写两处，迟早会出现「搬家说人话、删除说 os error」的不一致。
+/// 所以统一放这个共用模块，两边都调它。
+pub(crate) fn explain_io_error(error: &std::io::Error) -> String {
+    // Windows 的系统错误码：
+    //   5   ERROR_ACCESS_DENIED      权限不足或文件被独占
+    //   32  ERROR_SHARING_VIOLATION  别的进程正打开着它
+    //   33  ERROR_LOCK_VIOLATION     文件被锁住一块区域
+    match error.raw_os_error() {
+        Some(5) | Some(32) | Some(33) => {
+            // 这三种的共同点：文件本身没坏，是有别的进程占着它。
+            "有程序或后台服务正开着它，操作到一半被拦下了。\
+             关掉相关的软件（Office、杀毒、同步盘）再试一次"
+                .to_string()
+        }
+        Some(3) => "找不到这个路径了，可能刚被别的程序删掉或改名。重新扫一遍再试".to_string(),
+        Some(112) | Some(39) => "目标盘空间不够了，换个盘或者少选几项".to_string(),
+        Some(19) => "目标盘写不进去（只读或者被保护了），换一个能写的盘".to_string(),
+        _ => format!("{}", error),
+    }
+}
+
+/// 按错误文本识别原因。有些删除路径把错误提前转成了 String，拿不到错误码。
+///
+/// 【为什么不统一改成 io::Error】
+/// `try_remove_dir_all` 内部会按顺序试多种策略（去只读属性、重启删除等），
+/// 每一步的错误都要拼进最终消息里，中途转成 String 是有意为之。为了不改那套
+/// 已有逻辑，这里退一步按文本特征认，认出常见几类就够用了。
+pub(crate) fn explain_error_text(message: &str) -> String {
+    let lower = message.to_lowercase();
+    // 中文系统报「拒绝访问」，英文系统报 "Access is denied"，都要认。
+    if lower.contains("os error 5")
+        || lower.contains("拒绝访问")
+        || lower.contains("access is denied")
+        || lower.contains("os error 32")
+        || lower.contains("os error 33")
+        || lower.contains("being used by another process")
+        || lower.contains("正被另一进程使用")
+    {
+        return "有程序或后台服务正开着它，关掉相关的软件（Office、杀毒、同步盘）再试一次"
+            .to_string();
+    }
+    if lower.contains("os error 112") || lower.contains("os error 39") || lower.contains("磁盘空间不足")
+    {
+        return "目标盘空间不够了，换个盘或者少选几项".to_string();
+    }
+    if lower.contains("os error 3") || lower.contains("找不到") || lower.contains("not found") {
+        return "找不到这个路径了，可能刚被别的程序删掉或改名。重新扫一遍再试".to_string();
+    }
+    message.to_string()
+}
+
 /// 进度事件间隔。500ms 和删除引擎保持一致，用户能感到「在动」又不至于刷爆 IPC。
 const PROGRESS_INTERVAL_MS: u128 = 500;
 

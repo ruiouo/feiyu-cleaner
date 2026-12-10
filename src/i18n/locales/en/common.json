@@ -286,7 +286,6 @@
       "rescanButton": "Scan again",
       "movableSizeLabel": "Can move"
     },
-    "unitsHint": "One whole program or one folder counts as one item — deleting takes the whole block, never half of it",
     "unitsSummary": "{{programs}} programs · {{folders}} folders",
     "confirmUnitsDesc": "This permanently deletes {{units}} item(s) — {{count}} files, {{size}} in total. Once a whole program or game is gone, it will not open again. These do not go to the recycle area, so they cannot be brought back.",
     "confirmRiskyWarning": "{{count}} of them are runtimes or drivers other software depends on (Python, WebView2, redistributables). Programs relying on them may not start afterwards. Delete anyway?",

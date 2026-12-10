@@ -4,6 +4,11 @@ English version. See [中文](CHANGELOG-zh.md).
 
 This software is developed and maintained independently; earlier release history is no longer listed.
 
+## v2.47.0
+
+- When a move or delete fails, it now tells you the reason and what to do — for example "a program or background service is using it; close the relevant software (Office, antivirus, sync client) and try again" — instead of a raw system error you cannot act on.
+- Removed the "one whole program or one folder counts as one item" note from the top right of the Deep clean and Move pages, for a cleaner page.
+
 ## v2.46.0
 
 - Fixed scans stalling: one folder under Windows holds 54 thousand small files and took 25 seconds just to list, so the page sat there. It is now estimated in one go, and a whole C drive scan drops from minutes to half a minute.

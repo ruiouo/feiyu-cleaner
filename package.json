@@ -1,13 +1,13 @@
 {
   "name": "feiyu-cleaner",
   "private": true,
-  "version": "2.46.0",
+  "version": "2.47.0",
   "type": "module",
   "license": "UNLICENSED",
   "author": "ruiouo",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "node scripts/build-frontend.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
     "check:i18n": "node scripts/check-i18n-keys.mjs",

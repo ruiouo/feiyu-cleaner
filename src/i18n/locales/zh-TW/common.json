@@ -286,7 +286,6 @@
       "rescanButton": "重新掃描",
       "movableSizeLabel": "可搬走"
     },
-    "unitsHint": "一整個軟體或一個資料夾算一項，刪就整塊刪，不會只刪一半把軟體弄壞",
     "unitsSummary": "{{programs}} 個軟體 · {{folders}} 個資料夾",
     "confirmUnitsDesc": "將要永久刪除 {{units}} 項（共 {{count}} 個檔案，{{size}}）。整塊刪掉之後，對應的軟體就打不開了。這些內容不進回收區，刪掉找不回來。",
     "confirmRiskyWarning": "其中 {{count}} 項是別的軟體要用的執行環境或驅動（Python、WebView2、執行檔這類）。刪掉之後，依賴它們的軟體可能起不來。確定要刪嗎？",

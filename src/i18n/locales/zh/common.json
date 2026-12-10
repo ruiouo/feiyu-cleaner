@@ -286,7 +286,6 @@
       "rescanButton": "重新扫描",
       "movableSizeLabel": "可搬走"
     },
-    "unitsHint": "一整个软件或一个文件夹算一项，删就整块删，不会只删一半把软件弄坏",
     "unitsSummary": "{{programs}} 个软件 · {{folders}} 个文件夹",
     "confirmUnitsDesc": "将要永久删除 {{units}} 项（共 {{count}} 个文件，{{size}}）。整块删掉之后，对应的软件就打不开了。这些内容不进回收区，删掉找不回来。",
     "confirmRiskyWarning": "其中 {{count}} 项是别的软件要用的运行环境或驱动（Python、WebView2、运行库这类）。删掉之后，依赖它们的软件可能起不来。确定要删吗？",

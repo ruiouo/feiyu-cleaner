@@ -1255,9 +1255,6 @@ export function MovePanel({
                                     {t('bigFiles.sortByIdle')}
                                 </button>
                             </div>
-                            <span className="ml-auto text-[var(--fg-muted)] truncate" title={t('bigFiles.unitsHint')}>
-                                {t('bigFiles.unitsHint')}
-                            </span>
                         </div>
                     )}
 

@@ -501,7 +501,12 @@ impl PermanentDeleteEngine {
                     success: false,
                     deleted_files: 0,
                     freed_size: 0,
-                    failure_reason: Some(format!("删除失败: {}", e)),
+                    // 这里必须给人话：删除失败九成是「有程序开着它」或「权限不够」，
+                    // 原始 io 错误会把「os error 5」直接摆到用户面前，他看不懂也没法处理。
+                    failure_reason: Some(format!(
+                        "删除失败: {}",
+                        crate::mover::transfer::explain_error_text(&e)
+                    )),
                     marked_for_reboot: false,
                     needs_manual_review: false,
                     safety_check: SafetyCheckResult::Safe,

@@ -817,10 +817,6 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
                                     {t('bigFiles.sortByIdle')}
                                 </button>
                             </div>
-                            {/* 各栏自己带项数了，这里只留一句「一项是什么」的说明，不再重复计数。 */}
-                            <span className="ml-auto text-[var(--fg-muted)] truncate" title={t('bigFiles.unitsHint')}>
-                                {t('bigFiles.unitsHint')}
-                            </span>
                         </div>
                     )}
 
