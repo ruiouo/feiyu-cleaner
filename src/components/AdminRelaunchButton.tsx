@@ -31,10 +31,13 @@ import { checkAdminPrivilege, relaunchAsAdmin } from '../api/commands';
 /**
  * 权限查询只做一次：标题栏只有一个入口，但组件重挂载（布局切换）时不该重发 IPC。
  * 提权重启后是新进程，缓存自然失效。
+ *
+ * 导出给别处复用：「扫描太慢、建议提权」那条提示也要判断当前是不是管理员，
+ * 直接用它就不会多打一次 IPC、也不会和标题栏按钮的判断结果打架。
  */
 let adminProbe: Promise<boolean> | null = null;
 
-function probeAdminOnce(): Promise<boolean> {
+export function probeAdminOnce(): Promise<boolean> {
   adminProbe ??= checkAdminPrivilege().catch(() => false);
   return adminProbe;
 }

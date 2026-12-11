@@ -38,6 +38,7 @@ import { ModuleDeleteProgress } from '../ModuleDeleteProgress';
 import { ModuleOperationToolbar } from '../ModuleOperationToolbar';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { EmptyState } from '../EmptyState';
+import { AdminSpeedHint } from '../AdminSpeedHint';
 import { useToast } from '../Toast';
 import {
     defaultDriveLetter,
@@ -900,6 +901,16 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
                             />
                         </div>
                     )}
+
+                    {/* 「这次扫得慢，提权能快很多」。
+                        只有「结果已出（status=done）+ 走的是 walkdir + 耗时超 60 秒 + 非管理员」
+                        才显示，且同一次会话只提示一次。判定逻辑都在组件内部，这里只负责摆位置：
+                        放在统计条之前、操作条之后，不挡列表也不打断操作。 */}
+                    <AdminSpeedHint
+                        scanBackend={scanBackend}
+                        elapsedMs={finalElapsedMs}
+                        visible={moduleState.status === 'done' && !isScanning && !isDeleting}
+                    />
 
                     {/* 统计条：和聊天缓存/卸载残留共用同一个四格组件，
                         位置固定在操作条之后、列表之前，切标签时第一块内容才一致。

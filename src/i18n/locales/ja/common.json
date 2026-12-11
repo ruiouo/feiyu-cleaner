@@ -359,5 +359,7 @@
   "adminRelaunchShort": "管理者として開き直す",
   "adminRelaunchShortWhy": "権限がないと消せないものがあります",
   "adminRelaunchTip": "他のプログラムが使用中のファイルや、より高い権限が必要な場所は、管理者権限がないと削除できません。開き直しても設定はそのまま残ります。",
+  "adminSpeedHintTitle": "今回は {{seconds}} 秒かかりました。少し遅いです",
+  "adminSpeedHintDesc": "管理者として開き直すとかなり速くなります。フォルダを一つずつたどらずに済むので、たいてい数倍速くなります。設定はそのまま残ります。",
   "notScannedMove": "まだスキャンしていません"
 }

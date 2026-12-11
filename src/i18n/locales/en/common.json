@@ -359,5 +359,7 @@
   "adminRelaunchShort": "Reopen as admin",
   "adminRelaunchShortWhy": "Some things need it",
   "adminRelaunchTip": "Some things can't be removed without admin rights — a file another program is holding, or a location that needs higher privileges. Reopening keeps all your settings.",
+  "adminSpeedHintTitle": "This scan took {{seconds}}s — a bit slow",
+  "adminSpeedHintDesc": "Reopening as admin is much faster — it doesn't walk every folder one by one, usually several times faster. Your settings are kept.",
   "notScannedMove": "Not scanned yet"
 }
