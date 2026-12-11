@@ -30,6 +30,7 @@ import {
     type UnitGroupKey,
 } from '../../utils/unitGroups';
 import { EmptyState } from '../EmptyState';
+import { AdminSpeedHint } from '../AdminSpeedHint';
 import { Select } from '../ui/Select';
 import type { DiskUnit } from '../../types';
 import {
@@ -627,6 +628,11 @@ export function MovePanel({
     const [sortMode, setSortMode] = useState<'size' | 'idle'>('size');
     /** 后端本次扫描用时（毫秒）。有值就优先用它，比本地墙钟更准。 */
     const [backendElapsedMs, setBackendElapsedMs] = useState(0);
+    /**
+     * 这次扫描走的是哪种方式：`mft`（管理员，读主文件表，快）还是 `walkdir`（逐个翻文件夹，慢）。
+     * 深度清理页早就有这个值，搬家页原来没记 —— 而「扫得慢要不要劝用户提权」正需要它。
+     */
+    const [scanBackend, setScanBackend] = useState('');
     const scanStartRef = useRef(0);
 
     /** 正在搬回的那一条。搬回是逐个进行的，用单值就够，也方便只禁用那一行。 */
@@ -709,6 +715,8 @@ export function MovePanel({
         setIsScanning(true);
         setScanStage('');
         setBackendElapsedMs(0);
+        // 方式要跟着清空：上一次可能是 mft，这次重新判断，不能用旧值误导提示条。
+        setScanBackend('');
         scanStartRef.current = performance.now();
         onScanStart?.();
         if (!sourceDrive) {
@@ -770,6 +778,9 @@ export function MovePanel({
                 // 后端每推一条都带当前累计耗时，取最后一条就是整次扫描用时。
                 // 统计条上的「扫描耗时」用它，比自己掐表准（网络/渲染都不算进去）。
                 if (payload.elapsed_ms > 0) setBackendElapsedMs(payload.elapsed_ms);
+                // 记下扫描方式：`walkdir` 说明在逐个翻文件夹（慢），提权后会是 `mft`。
+                // 「扫得慢要不要劝提权」这条提示需要它来判断。
+                if (payload.backend) setScanBackend(payload.backend);
             });
         })();
         return () => {
@@ -1208,6 +1219,15 @@ export function MovePanel({
                             })}
                         />
                     )}
+
+                    {/* 「这次扫得慢，提权能快很多」。和深度清理页同一条提示、同一个判定：
+                        走的是 walkdir（非 MFT）+ 超过 60 秒 + 非管理员才出现，且本次会话只提一次。
+                        放统计条之前，和深度清理页位置一致。 */}
+                    <AdminSpeedHint
+                        scanBackend={scanBackend}
+                        elapsedMs={scanElapsedMs}
+                        visible={!isScanning && !isMoving && allUnits.length > 0}
+                    />
 
                     {/* 统计条：和深度清理共用同一个四格组件，位置也一致 ——
                         操作条之后、列表之前。两个页面第一眼看到的第一块内容必须一样，
