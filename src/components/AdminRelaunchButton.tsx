@@ -89,6 +89,17 @@ export function AdminRelaunchButton() {
       <span className="fs-xs font-medium leading-none text-white">
         {relaunching ? t('adminRequesting') : t('adminRelaunchShort')}
       </span>
+      {/* 按钮右边挂一句「有什么好处」，不用悬停就能看见。
+          【为什么值得占这个位置】用户看到「以管理员身份重开」时并不知道换身份能得到
+          什么 —— 有人以为只是能删更多东西，有人怕麻烦干脆不点。把两个好处（扫得快、
+          能删得更多）摆出来，点不点他自己判断。
+          宽度用 max-w 限住并允许省略，标题栏窄的时候不会把右边的按钮挤走。 */}
+      <span
+        className="fs-2xs hidden max-w-[9rem] truncate leading-none text-white/80 sm:inline"
+        title={t('adminRelaunchTip')}
+      >
+        {t('adminRelaunchShortWhy')}
+      </span>
     </button>
   );
 }

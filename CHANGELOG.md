@@ -11,6 +11,7 @@ This software is developed and maintained independently; earlier release history
 - Smoother scanning: the backend reports progress every 0.2 seconds, and the page used to redraw on every report — with a long list that actually slowed the scan. It now batches those redraws; the number still ticks and the scan is faster.
 - When a scan is slow, it now tells you how to make it faster: if a scan takes over a minute, a hint appears at the top of the results saying "reopening as admin is much faster", and one click reopens with that right. It is not a popup and does not interrupt you; it shows once per session and can be dismissed.
 - Scanning the C drive as administrator is now several times faster: it used to take two minutes and now finishes in seconds. The time it reports is fixed too — it used to say "3s" for a scan that really ran two minutes.
+- The "Reopen as administrator" button in the title bar now says what it buys you: faster scans, and the ability to delete more of what ordinary rights cannot touch. It used to be a bare button, and plenty of people had no idea what changing identity would get them.
 
 ## v2.47.0
 

@@ -357,8 +357,8 @@
   "cockpitFreeHeadline": "{{drive}} 盘还能放 {{free}}，一共 {{total}}",
   "cockpitReadingDisk": "正在看你的盘…",
   "adminRelaunchShort": "以管理员身份重开",
-  "adminRelaunchShortWhy": "不提权有些东西删不掉",
-  "adminRelaunchTip": "有些东西在普通权限下删不掉，比如正被别的程序占用的文件、需要更高权限才能动的位置。点了会用管理员身份重新打开，你现在的设置都会保留。",
+  "adminRelaunchShortWhy": "扫得更快，也能删得更多",
+  "adminRelaunchTip": "以管理员身份重开有两样好处：一是扫描快得多（直接读磁盘的文件清单，不再一个个文件夹去翻，通常几秒钟就完）；二是能删掉普通权限动不了的东西。你现在的设置都会保留。",
   "adminSpeedHintTitle": "这次扫了 {{seconds}} 秒，有点慢",
   "adminSpeedHintDesc": "以管理员身份重开读的是 Windows 自己的文件清单，不用一个个文件夹去翻，通常几秒钟就能扫完。设置都会保留。",
   "notScannedMove": "还没扫过"

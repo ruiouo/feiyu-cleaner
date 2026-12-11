@@ -357,8 +357,8 @@
   "cockpitFreeHeadline": "{{drive}} ドライブは {{free}} 空いています（全体 {{total}}）",
   "cockpitReadingDisk": "ドライブを確認しています…",
   "adminRelaunchShort": "管理者として開き直す",
-  "adminRelaunchShortWhy": "権限がないと消せないものがあります",
-  "adminRelaunchTip": "他のプログラムが使用中のファイルや、より高い権限が必要な場所は、管理者権限がないと削除できません。開き直しても設定はそのまま残ります。",
+  "adminRelaunchShortWhy": "スキャンが速くなり、削除できるものも増えます",
+  "adminRelaunchTip": "管理者として開き直すと良いことが二つあります。スキャンがずっと速くなること（ディスク自身のファイル一覧を読むので、フォルダを一つずつたどらず、たいてい数秒で終わります）と、通常の権限では触れないものも削除できることです。設定はすべて残ります。",
   "adminSpeedHintTitle": "今回は {{seconds}} 秒かかりました。少し遅いです",
   "adminSpeedHintDesc": "管理者として開き直すと、Windows 自身のファイル一覧を読むので、フォルダを一つずつたどる必要がなく、たいてい数秒で終わります。設定はそのまま残ります。",
   "notScannedMove": "まだスキャンしていません"

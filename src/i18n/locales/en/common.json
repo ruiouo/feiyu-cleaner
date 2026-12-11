@@ -357,8 +357,8 @@
   "cockpitFreeHeadline": "Drive {{drive}} has {{free}} free of {{total}}",
   "cockpitReadingDisk": "Reading your drives…",
   "adminRelaunchShort": "Reopen as admin",
-  "adminRelaunchShortWhy": "Some things need it",
-  "adminRelaunchTip": "Some things can't be removed without admin rights — a file another program is holding, or a location that needs higher privileges. Reopening keeps all your settings.",
+  "adminRelaunchShortWhy": "Faster scans, more can be deleted",
+  "adminRelaunchTip": "Reopening as admin helps in two ways: scanning speeds up a lot, because it reads the disk's own file index instead of walking every folder one by one (usually a few seconds); and it can delete what ordinary rights cannot. All your settings are kept.",
   "adminSpeedHintTitle": "This scan took {{seconds}}s — a bit slow",
   "adminSpeedHintDesc": "Reopening as admin reads Windows' own file index instead of walking every folder one by one, so a scan usually finishes in seconds. Your settings are kept.",
   "notScannedMove": "Not scanned yet"
