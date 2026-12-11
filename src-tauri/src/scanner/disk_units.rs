@@ -1308,6 +1308,7 @@ fn scan_drive_via_mft(
     // 判定会自动退回「第二层」的老规则，不会因为读注册表失败就扫不出东西。
     let apps = AppRoots::from_index(&super::app_index::AppIndex::load());
     let unit_root_count = select_unit_directories(&mut tree.dirs, Some(&apps));
+    let phase_tree_ms = started.elapsed().as_millis();
     emit_progress(
         window,
         "select",
@@ -1353,22 +1354,52 @@ fn scan_drive_via_mft(
         target_ids.insert(*id);
     }
     let paths = mft_core::rebuild_paths_for_records(&records, drive_letter, &target_ids);
+    let phase_paths_ms = started.elapsed().as_millis();
 
     // 扩展名统计必须在丢掉 records 之前算完（要用到文件的父目录归属）
     let extensions = collect_unit_extensions(&tree);
+    let phase_ext_ms = started.elapsed().as_millis();
     // 路径已拿到，名字已经复制进 DirNode，记录可以整体释放
     let mut units = build_units_from_tree(&tree, &paths, &extensions);
     units.extend(build_loose_file_units(&loose_files, &paths));
     units.extend(build_link_units(&tree, &paths, drive_letter));
 
+    // 发一条收尾进度。不是为了让界面再刷一次文案，而是为了让「扫描耗时」这个
+    // 数字对齐真实墙钟：MFT 路径前面只在「读表」和「挑出候选单元」两个节点发过
+    // 进度，而之后的重建路径、扩展名统计、组装单元在百万级记录上能花掉几十秒
+    // 甚至一两分钟。不补这一条，前端手上最后一条事件的 elapsed_ms 就停在挑候选
+    // 那一刻 —— 用户扫了两分钟，结果页却写「耗时 3.4 秒」。
+    emit_progress(
+        window,
+        "done",
+        drive_letter,
+        &format!("已扫完全部 {} 个单元", units.len()),
+        records.len() as u64,
+        units.len(),
+        "mft",
+        started,
+    );
+
     log::info!(
-        "[DiskUnits] {} 盘完成: {} 条记录（MFT 分段 {}，读 {:.1}s / 解析 {:.1}s），产出 {} 个单元",
+        "[DiskUnits] {} 盘完成: {} 条记录（MFT 分段 {}，读 {:.1}s / 解析 {:.1}s），产出 {} 个单元，全程 {:.1}s",
         drive_letter,
         records.len(),
         stats.fragments,
         stats.io_ms as f64 / 1000.0,
         stats.parse_ms as f64 / 1000.0,
         units.len(),
+        started.elapsed().as_secs_f64(),
+    );
+    // 分段耗时：读表之后还有一大段纯内存处理（建树、判定、重建路径、组装单元），
+    // 140 万条记录上这段可能远超前两步。分开记才能知道时间真正花在哪，
+    // 不然只能看到「读 1.5s / 解析 1.1s」就以为整盘只要 3 秒。
+    log::info!(
+        "[DiskUnits] {} 盘阶段耗时: 建树+判定 {}ms | 重建路径 {}ms | 扩展名 {}ms | 组装 {}ms",
+        drive_letter,
+        phase_tree_ms,
+        phase_paths_ms,
+        phase_ext_ms,
+        started.elapsed().as_millis(),
     );
     Ok(units)
 }

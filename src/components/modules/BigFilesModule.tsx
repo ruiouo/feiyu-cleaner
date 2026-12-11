@@ -265,6 +265,20 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
         const setupListener = async () => {
             unlisten = await listen<DiskUnitScanProgress>('disk-unit-scan:progress', (event) => {
                 pending = event.payload;
+                // 【收尾那条必须立刻刷，不能被节流吞掉】
+                // 扫描结束时组件会卸载，卸载时会 clearTimeout 把还没到点的那次刷新
+                // 取消掉。后端在最后会补发一条 stage=done 的事件，它带着整次扫描的
+                // 真实耗时；如果它正好落在 400ms 节流窗口里，就会连同 timer 一起被
+                // 丢掉 —— 结果页显示的还是上一条事件的旧时间（MFT 路径上那就是
+                // 3 秒多，而实际可能跑了两分钟）。所以收尾事件直接同步刷。
+                if (event.payload.stage === 'done') {
+                    if (flushTimer !== null) {
+                        clearTimeout(flushTimer);
+                        flushTimer = null;
+                    }
+                    flush();
+                    return;
+                }
                 const since = Date.now() - lastFlush;
                 if (since >= THROTTLE_MS) {
                     flush();
