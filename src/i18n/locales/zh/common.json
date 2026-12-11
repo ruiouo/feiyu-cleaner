@@ -360,6 +360,6 @@
   "adminRelaunchShortWhy": "不提权有些东西删不掉",
   "adminRelaunchTip": "有些东西在普通权限下删不掉，比如正被别的程序占用的文件、需要更高权限才能动的位置。点了会用管理员身份重新打开，你现在的设置都会保留。",
   "adminSpeedHintTitle": "这次扫了 {{seconds}} 秒，有点慢",
-  "adminSpeedHintDesc": "以管理员身份重开能快很多——它不用一个个文件夹去翻，通常能快好几倍。设置都会保留。",
+  "adminSpeedHintDesc": "以管理员身份重开读的是 Windows 自己的文件清单，不用一个个文件夹去翻，通常几秒钟就能扫完。设置都会保留。",
   "notScannedMove": "还没扫过"
 }

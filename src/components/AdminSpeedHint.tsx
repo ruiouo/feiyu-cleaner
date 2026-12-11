@@ -88,16 +88,24 @@ export function AdminSpeedHint({ scanBackend, elapsedMs, visible, onDismiss }: A
         onDismiss?.();
     }, [onDismiss]);
 
-    // 逐条排除，任何一条不满足都不显示：
-    //   还没查到权限 / 已经是管理员（走的就是 MFT，不需要劝）
-    //   → 不是 walkdir（说明已经在走 MFT 了）
-    //   → 没结束 / 没超阈值
-    //   → 本次会话已提示过或用户关掉了
-    if (isAdmin !== false) return null;
-    if (scanBackend !== 'walkdir') return null;
-    if (!visible) return null;
-    if (elapsedMs < SLOW_SCAN_THRESHOLD_MS) return null;
-    if (dismissed) return null;
+    // 判定这条提示此刻是否真的会显示。抽成一个值，渲染和「标记已提示」共用同一份条件，
+    // 避免两处判断走样。
+    const willShow =
+        isAdmin === false &&
+        scanBackend === 'walkdir' &&
+        visible &&
+        elapsedMs >= SLOW_SCAN_THRESHOLD_MS &&
+        !dismissed;
+
+    // 【为什么要在这里标记「本次会话已提示」】
+    // 只在用户点关闭/按钮时标记是不够的：用户可能看一眼没点、直接切到搬家页，
+    // 那边组件重新挂载时本地 dismissed 又是初始值，会再弹一次 —— 就成了重复打扰。
+    // 只要它真的显示出来了（无论用户点没点），就记下「提示过」，本次会话不再提。
+    useEffect(() => {
+        if (willShow) remindedThisSession = true;
+    }, [willShow]);
+
+    if (!willShow) return null;
 
     const seconds = Math.round(elapsedMs / 1000);
 
