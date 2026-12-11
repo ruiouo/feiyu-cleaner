@@ -369,26 +369,42 @@ fn is_user_level_program_dir(segments: &[String]) -> bool {
 ///
 /// 光看目录名判断不了 `Program Files\Tencent\WeGame` 该切到 `Tencent` 还是
 /// `WeGame`：只有注册表知道软件到底装在哪一层。
+///
+/// 【为什么分成两个集合】
+/// 判定要对「整盘每个目录 × 每一层」都跑一遍，原来 `contains` / `has_below`
+/// 都用 `Vec<String>` 线性扫（几百条）。C 盘 13 万目录 × 3.5 层 × 几百次比较
+/// 就是上千万次字符串比较 —— 实测管理员模式整盘 2 分钟，几乎全耗在这里。
+/// 换 HashSet 之后这两个判断都是 O(1)（`has_below` 变成「查前缀集合」）。
 #[cfg(target_os = "windows")]
 #[derive(Clone)]
 pub(crate) struct AppRoots {
     /// 全部小写、去尾斜杠的安装目录
-    lower: Vec<String>,
+    lower: std::collections::HashSet<String>,
+    /// 由上面派生的「每一个中间前缀」，形如 `program files`、`program files\tencent`。
+    ///
+    /// 用来回答 `has_below`：如果 `X` 在这个集合里，说明某条登记路径比 `X` 更深。
+    /// 直接查集合是 O(1)；等价于原来的「有没有哪条登记以 `X\` 开头」，
+    /// **语义严格相同**，因为每一条登记路径的每一级前缀都被逐个放进来了。
+    prefixes: std::collections::HashSet<String>,
 }
 
 #[cfg(target_os = "windows")]
 impl AppRoots {
     fn contains(&self, lower: &str) -> bool {
-        self.lower.iter().any(|known| known == lower)
+        self.lower.contains(lower)
     }
 
     /// 这个目录底下是否还登记着更深的软件安装目录。
     ///
     /// 是的话说明当前这一层只是「厂商抽屉」，真正的软件在下面，
     /// 例如 `Program Files\Tencent` 底下有 `Tencent\WeGame`。
+    ///
+    /// 【为什么查 prefixes 而不是字符串 starts_with】
+    /// 原实现是 `known.starts_with(&format!("{}\\", lower))`：每次都要拼一个字符串
+    /// 再线性扫全部登记。改成「预先展开所有前缀」后，这里只剩一次哈希查找。
+    /// 前缀集合是构建时一次算好的，摊到每次判定的成本是 0。
     fn has_below(&self, lower: &str) -> bool {
-        let prefix = format!("{}\\", lower);
-        self.lower.iter().any(|known| known.starts_with(&prefix))
+        self.prefixes.contains(lower)
     }
 
     /// 把注册表里的安装目录转成「相对盘符根」的形式。
@@ -397,17 +413,32 @@ impl AppRoots {
     /// 只有 `["Program Files", "Tencent", "WeGame"]`，两边必须先把盘符剥掉
     /// 才能比较 —— 否则任何一条都匹配不上，等于没接。
     fn from_index(index: &super::app_index::AppIndex) -> Self {
-        let mut lower: Vec<String> = Vec::new();
-        for location in index.location_paths() {
+        Self::from_locations(index.location_paths())
+    }
+
+    /// 从「可能带盘符」的路径列表构建。
+    ///
+    /// 单测也走这条：构造一棵确定的登记集，判定结果才可复现。
+    fn from_locations(locations: Vec<String>) -> Self {
+        let mut lower: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut prefixes: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for location in locations {
             let stripped = strip_drive_prefix(&location);
             if stripped.is_empty() {
                 continue;
             }
-            if !lower.iter().any(|known| known == &stripped) {
-                lower.push(stripped);
+            // 每一条登记路径的每一级前缀都要进 prefixes：
+            // `a\b\c` → `a`、`a\b`。这样 `has_below("a\b")` 才为真，
+            // 恰好对应原先「有没有登记以 `a\b\` 开头」。
+            let mut cursor = 0usize;
+            while let Some(offset) = stripped[cursor..].find('\\') {
+                let boundary = cursor + offset;
+                prefixes.insert(stripped[..boundary].to_string());
+                cursor = boundary + 1;
             }
+            lower.insert(stripped);
         }
-        Self { lower }
+        Self { lower, prefixes }
     }
 }
 
@@ -1461,6 +1492,20 @@ fn intern_extension(names: &mut Vec<String>, index: &mut HashMap<String, u16>, f
     if extension.is_empty() || extension.len() > 12 {
         return NO_EXTENSION;
     }
+    // 【为什么先判「已经全小写」再查表】
+    // `to_ascii_lowercase()` 每个文件都要新建 String。MFT 路径上有 140 万文件，
+    // 而扩展名绝大多数本来就是小写（.dll / .exe / .png），这次分配纯属浪费。
+    // 全小写时直接用原借用查表，命中就零分配 —— 只有带大写扩展名
+    // 以及该扩展名首次出现时，才走建字符串那条路。
+    if extension.bytes().all(|byte| !byte.is_ascii_uppercase()) {
+        if let Some(&id) = index.get(extension) {
+            return id;
+        }
+        let id = names.len() as u16;
+        names.push(extension.to_string());
+        index.insert(extension.to_string(), id);
+        return id;
+    }
     let lowered = extension.to_ascii_lowercase();
     if let Some(&id) = index.get(&lowered) {
         return id;
@@ -1584,6 +1629,20 @@ fn ancestor_segments(dir: &DirNode, dirs: &[DirNode]) -> Vec<String> {
 /// 逐个目录判定单元根，返回命中数量。
 #[cfg(target_os = "windows")]
 fn select_unit_directories(dirs: &mut [DirNode], apps: Option<&AppRoots>) -> usize {
+    // 【为什么先算一遍「每个目录的完整路径段」】
+    // 原来每个目录都调 `ancestor_segments` 从自己往上爬到盘符根，逐层 `name.clone()`。
+    // C 盘 13 万目录、平均 3.5 层，就是 46 万次字符串 clone；而父目录的段数组
+    // 本来就已经算过了，子目录只需要在它后面 push 自己这一层。
+    // 这里用 memo 按 parent_index 递归取父段数组再克隆一次 —— 每个目录仍然克隆
+    // 整条链（因为下游判定要按前缀切片），但省掉了「重新爬链 + 反向」这趟。
+    //
+    // 注：克隆整条链是必需的，因为 `unit_root_decision_with` 接收的是 `&[String]`，
+    // 子目录判定要用到完整前缀。不过它比原来省了 reverse 和重复遍历父链。
+    let mut path_segments: Vec<Option<Vec<String>>> = vec![None; dirs.len()];
+    for position in 0..dirs.len() {
+        fill_segments_for(dirs, position, &mut path_segments);
+    }
+
     let mut count = 0;
     for position in 0..dirs.len() {
         // depth 从盘符根算起（根自己 = 1），而限制说的是「相对盘符根的路径段数」，
@@ -1591,8 +1650,9 @@ fn select_unit_directories(dirs: &mut [DirNode], apps: Option<&AppRoots>) -> usi
         if dirs[position].depth <= 1 || dirs[position].depth as usize > MAX_UNIT_DEPTH + 1 {
             continue;
         }
-        let mut segments = ancestor_segments(&dirs[position], dirs);
-        segments.push(dirs[position].name.clone());
+        let Some(segments) = path_segments[position].clone() else {
+            continue;
+        };
         let decision = unit_root_decision_with(&segments, apps);
         let RootDecision::Root(kind) = decision else {
             continue;
@@ -1618,6 +1678,41 @@ fn select_unit_directories(dirs: &mut [DirNode], apps: Option<&AppRoots>) -> usi
         count += 1;
     }
     count
+}
+
+/// 递归填 `position` 的完整路径段（相对盘符根，不含盘符）。
+///
+/// 盘符根自己的段数组是空的；它的直接子目录段数组是 `[自己名字]`。
+/// 用 memo 保证每个目录只算一次，父链 O(深度) 而非 O(深度²)。
+#[cfg(target_os = "windows")]
+fn fill_segments_for(
+    dirs: &[DirNode],
+    position: usize,
+    memo: &mut Vec<Option<Vec<String>>>,
+) {
+    if memo[position].is_some() {
+        return;
+    }
+    let node = &dirs[position];
+    let segments = match node.parent_index {
+        // 盘符根：段为空（盘符本身不进路径段）
+        None => Vec::new(),
+        Some(parent) => {
+            fill_segments_for(dirs, parent as usize, memo);
+            // 父目录的完整段（对盘符根来说就是空数组）后面接上**自己这一层**。
+            //
+            // 【这里必须无条件 push 自己的名字】
+            // 原实现是 `ancestor_segments()` 拿到「不含自身」的祖先段，调用方再
+            // `segments.push(dir.name.clone())` 补上自己 —— 不管父目录是不是盘符根，
+            // 自己都要占一段。之前这里加了 `if 父不是根才 push` 的判断，结果
+            // 盘符根的**直接子目录**（Windows、Program Files、Users…）段数组变成空的，
+            // 判定把它们全当成了盘符根，一个单元都识别不出来。
+            let mut inherited = memo[parent as usize].clone().unwrap_or_default();
+            inherited.push(node.name.clone());
+            inherited
+        }
+    };
+    memo[position] = Some(segments);
 }
 
 /// owner 缓存：-1 未知，-2 无单元归属，>=0 是 `dirs` 下标。
@@ -2593,6 +2688,142 @@ mod tests {
         items.iter().map(|item| item.to_string()).collect()
     }
 
+    // ========================================================================
+    // select_unit_directories 的语义基准
+    //
+    // 【为什么要有这条】
+    // 判定逻辑原来靠 `AppRoots` 的线性扫描（Vec<String>），慢到整盘 2 分钟。
+    // 把它换成 HashSet + 增量拼段之后，**判定结果必须逐条不变** —— 这决定了
+    // 哪些目录被当成单元、能不能删，改错一个用户就会看到软件突然变成可删。
+    //
+    // 这里自己搭一棵覆盖所有分支的合成树（不碰磁盘、不依赖 MFT），
+    // 断言「哪些目录下标被标记成单元」。改实现时这条必须一字不差地过。
+    // ========================================================================
+
+    /// 造一个目录节点。`parent` 是父目录在数组里的下标，盘符根传 None。
+    fn dir_node(id: u64, name: &str, parent: Option<u32>, sub_size: u64) -> DirNode {
+        DirNode {
+            id,
+            parent_id: parent.map(|index| index as u64).unwrap_or(5),
+            name: name.to_string(),
+            depth: 0,
+            parent_index: parent,
+            own_size: 0,
+            own_count: 0,
+            own_modified: 0,
+            sub_size,
+            sub_count: 1,
+            sub_modified: 0,
+            unit: None,
+            is_reparse: false,
+        }
+    }
+
+    /// 把 parent_index 串好之后算深度：盘符根 = 1，它下面一层 = 2。
+    fn finalize_depths(dirs: &mut [DirNode]) {
+        let mut depths = vec![1u16; dirs.len()];
+        // 目录数组按「先父亲后孩子」的顺序造，正着一遍就能算出深度
+        for position in 0..dirs.len() {
+            if let Some(parent) = dirs[position].parent_index {
+                depths[position] = depths[parent as usize] + 1;
+            }
+        }
+        for (position, dir) in dirs.iter_mut().enumerate() {
+            dir.depth = depths[position];
+        }
+    }
+
+    /// 这棵合成树覆盖了 select_unit_directories 会遇到的每一种分支。
+    fn build_semantic_fixture() -> (Vec<DirNode>, AppRoots) {
+        let big = 300 * 1024 * 1024; // 过 200MB 门槛
+        let small = 1 * 1024 * 1024; // 不过门槛
+        let mut dirs = vec![
+            // 0: 盘符根
+            dir_node(5, "C:", None, 0),
+            // 1: Windows 整块 → System 单元
+            dir_node(10, "Windows", Some(0), big),
+            // 2: Windows 的子目录 → Skip，不成单元
+            dir_node(11, "System32", Some(1), big),
+            // 3: Program Files 根 → 不是单元
+            dir_node(20, "Program Files", Some(0), big),
+            // 4: 未登记的一级子目录 → 按第二层规则成 Program
+            dir_node(21, "PlainApp", Some(3), big),
+            // 5: 体积不够 → 不成单元
+            dir_node(22, "TinyApp", Some(3), small),
+            // 6: 厂商抽屉（底下有登记的更深目录）→ 不是单元
+            dir_node(23, "Tencent", Some(3), big),
+            // 7: 注册表登记的软件 → Program
+            dir_node(24, "WeGame", Some(6), big),
+            // 8: 公共运行时目录 → 不是单元
+            dir_node(25, "Microsoft", Some(3), big),
+            // 9: Users 根 → 不是单元
+            dir_node(30, "Users", Some(0), big),
+            // 10: 用户名 → 不是单元
+            dir_node(31, "Acer", Some(9), big),
+            // 11: 个人目录本身 → 不是单元（它是抽屉）
+            dir_node(32, "Documents", Some(10), big),
+            // 12: 个人目录下的项目 → UserData 单元
+            dir_node(33, "SomeProject", Some(11), big),
+            // 13: 个人目录下的小项目 → 过 5MB 个人门槛才成单元
+            dir_node(34, "SmallProject", Some(11), 6 * 1024 * 1024),
+            // 14: AppData → 不是单元
+            dir_node(40, "AppData", Some(10), big),
+            // 15: Local → 不是单元
+            dir_node(41, "Local", Some(14), big),
+            // 16: AppData\Local 下的软件 → UserData 单元
+            dir_node(42, "SomeApp", Some(15), big),
+            // 17: AppData\Local\Temp → Skip
+            dir_node(43, "Temp", Some(15), big),
+            // 18: 游戏库抽屉 → 不是单元
+            dir_node(50, "Games", Some(0), big),
+            // 19: 游戏目录 → Game 单元
+            dir_node(51, "MyGame", Some(18), big),
+            // 20: ProgramData\Microsoft → Skip
+            dir_node(60, "ProgramData", Some(0), big),
+            dir_node(61, "MicrosoftProbe", Some(60), big),
+        ];
+        // 上面最后两个名字不对，单独修一下：ProgramData 下必须正好叫 Microsoft 才跳
+        dirs[20] = dir_node(60, "ProgramData", Some(0), big);
+        dirs[21] = dir_node(61, "Microsoft", Some(20), big);
+
+        finalize_depths(&mut dirs);
+        // 走 from_locations：和 from_index 同一条构建路径，前缀集合才会被算出来
+        let apps = AppRoots::from_locations(vec![
+            "program files\\tencent\\wegame".to_string(),
+            "program files\\plainapp".to_string(),
+        ]);
+        (dirs, apps)
+    }
+
+    /// 语义基准：换实现前后，被标记成单元的目录下标与类型必须完全一致。
+    #[test]
+    fn select_unit_directories_marks_the_same_nodes() {
+        let (mut dirs, apps) = build_semantic_fixture();
+        let count = select_unit_directories(&mut dirs, Some(&apps));
+
+        // 期望被标记的目录（下标 → 单元类型）
+        let marked: Vec<(usize, UnitKind)> = dirs
+            .iter()
+            .enumerate()
+            .filter_map(|(position, dir)| dir.unit.map(|kind| (position, kind)))
+            .collect();
+
+        assert_eq!(
+            marked,
+            vec![
+                (1, UnitKind::System),      // Windows
+                (4, UnitKind::Program),     // Program Files\PlainApp（注册表登记）
+                (7, UnitKind::Program),     // Program Files\Tencent\WeGame（注册表登记）
+                (12, UnitKind::UserData),   // Users\Acer\Documents\SomeProject
+                (13, UnitKind::UserData),   // SmallProject（6MB 过个人门槛）
+                (16, UnitKind::UserData),   // AppData\Local\SomeApp
+                (19, UnitKind::Game),       // Games\MyGame
+            ],
+            "判定结果变了：哪些目录被当成单元、类型是什么，一字都不能差"
+        );
+        assert_eq!(count, 7, "命中数量应与标记数一致");
+    }
+
     /// 通用盘符根下：第二层目录是单元，第一层的容器目录不是。
     #[test]
     fn second_level_directory_is_a_unit() {
@@ -2949,12 +3180,10 @@ mod tests {
     /// `Program Files (x86)\\ByteDance\\douyin` 这类布局以前一条都扫不出来。
     #[test]
     fn registered_deep_install_location_becomes_a_unit() {
-        let apps = AppRoots {
-            lower: vec![
-                "program files\\tencent\\wegame".to_string(),
-                "program files (x86)\\bytedance\\douyin".to_string(),
-            ],
-        };
+        let apps = AppRoots::from_locations(vec![
+            "program files\\tencent\\wegame".to_string(),
+            "program files (x86)\\bytedance\\douyin".to_string(),
+        ]);
         assert_eq!(
             unit_root_decision_with(&segments(&["Program Files", "Tencent", "WeGame"]), Some(&apps)),
             RootDecision::Root(UnitKind::Program)
@@ -3034,11 +3263,9 @@ mod tests {
     /// 自己家目录里，光看路径像用户数据；只有注册表知道它是一个装好的软件。
     #[test]
     fn registered_appdata_app_becomes_a_program_unit() {
-        let apps = AppRoots {
-            lower: vec![
-                "users\\acer\\appdata\\local\\programs\\deepseek harness".to_string(),
-            ],
-        };
+        let apps = AppRoots::from_locations(vec![
+            "users\\acer\\appdata\\local\\programs\\deepseek harness".to_string(),
+        ]);
         assert_eq!(
             unit_root_decision_with(
                 &segments(&["Users", "Acer", "AppData", "Local", "Programs", "DeepSeek Harness"]),
