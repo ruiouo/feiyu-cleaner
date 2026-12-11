@@ -875,17 +875,31 @@ fn windows_unit_path(letter: char) -> String {
 /// 界面先把能清理的项列出来（用户马上能操作），Windows 那个数字稍后自己出现。
 ///
 /// 每个盘的 Windows 单元各自补一次；某个盘失败了就跳过，不影响其他盘。
+///
+/// 【为什么补算要用自己的取消标志，不能复用扫描那个】
+/// 全局 `DISK_UNIT_SCAN_CANCELLED` 会在每次扫描开始时被 `reset_cancelled()` 清成
+/// false。用户扫完一轮后补算还在跑（要 9~16 秒），这时他又点了一次扫描 ——
+/// 标志被清掉，旧补算线程看到 `is_cancelled() == false` 就继续跑，新扫描结束时
+/// 又派一个补算线程，于是两棵 C:\Windows 被同时遍历，磁盘 IO 翻倍，各自都要
+/// 多等一倍。而且旧线程算完 emit 的 path 和新扫描的同一盘单元完全相同，前端会
+/// 收到迟到的旧数字。
+///
+/// 所以这里用**每次调用独立生成的**取消标志：它只由本函数自己的线程读写，
+/// 不受扫描生命周期影响。
 #[cfg(target_os = "windows")]
 fn spawn_windows_volume_backfill(window: &Window, drives: &[char]) {
     let window = window.clone();
     let drives = drives.to_vec();
+    // 这一轮补算的专属取消标志。目前没有任何地方会置位它（补算应当跑完，
+    // 用户要的是那个数字），但保留参数位置，方便以后接"用户主动取消补算"。
+    let backfill_cancelled = std::sync::Arc::new(AtomicBool::new(false));
     // 起线程失败（极端资源耗尽）时直接放弃补算：宁可少一个展示数字，也不能崩。
     let _ = std::thread::Builder::new()
         .name("windows-volume-backfill".to_string())
         .spawn(move || {
             for letter in drives {
-                // 用户已经取消或开始新扫描了，这个补算就没意义了
-                if is_cancelled() {
+                // 只看本线程自己的标志：扫描重启或用户取消扫描都不该影响补算
+                if backfill_cancelled.load(AtomicOrdering::Relaxed) {
                     return;
                 }
                 let root = format!("{}:\\Windows", letter);

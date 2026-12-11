@@ -321,9 +321,15 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
                     // 补算事件只发一次。如果只改组件 state，用户切到搬家页、或离开这一页
                     // 再回来（此时 handleScan 走的是缓存分支 getCachedUnits），读到的还是
                     // size=0 那份旧快照，而事件不会为它再发一遍 —— Windows 就永远停在
-                    // 「正在计算体积…」。缓存按盘存在模块级，这里不知道是哪个盘，
-                    // 所以把当前选中的盘传进去（补算只针对刚扫过的那个盘）。
-                    patchCachedUnit(selectedDriveRef.current, path, {
+                    // 「正在计算体积…」。
+                    //
+                    // 【盘符必须从 path 里取，不能用界面上当前选中的盘】
+                    // 补算要跑 9~16 秒，这几秒里用户完全可能切到别的盘去看。如果用
+                    // 「当前选中」的盘，这份体积就会被写进另一个盘的缓存槽，用户在 D 盘
+                    // 的结果里看到 C 盘的 Windows 大小。事件自带的 path（`C:\Windows`）
+                    // 第一位就是盘符，用它才稳。
+                    const driveFromPath = path.replace(/\\/g, '/').split('/')[0].slice(0, 1);
+                    patchCachedUnit(driveFromPath || selectedDriveRef.current, path, {
                         size,
                         file_count,
                         // modified 可能为 null：null 时不覆盖缓存里的旧值（与下面更新 state 的口径一致）

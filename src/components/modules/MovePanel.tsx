@@ -42,7 +42,7 @@ import {
     useLocalDrives,
 } from '../ui/DriveSelect';
 import { useToast } from '../Toast';
-import { getCachedUnits, invalidateCachedUnits, setCachedUnits } from '../../utils/diskUnitCache';
+import { getCachedUnits, invalidateCachedUnits, setCachedUnits, patchCachedUnit } from '../../utils/diskUnitCache';
 import { canMoveUnit } from '../../utils/movableUnit';
 import {
     scanDiskUnits,
@@ -74,6 +74,22 @@ interface DiskUnitScanProgress {
     backend: string;
     elapsed_ms: number;
 }
+
+/**
+ * 「Windows 系统」单元的异步体积补算结果，对齐后端 WindowsVolumeBackfill。
+ *
+ * 统计 C:\Windows 整棵树要 9~16 秒，扫描不等它：Windows 那项先返回 size=0，
+ * 算完之后后端推这个事件过来，前端把数字补上。
+ */
+interface WindowsVolumeBackfill {
+    path: string;
+    size: number;
+    file_count: number;
+    modified: number | null;
+}
+
+/** 后端补算 Windows 体积完成后推送的事件名。 */
+const WINDOWS_VOLUME_BACKFILL_EVENT = 'disk-unit-scan:windows-volume';
 
 /** `unit-move:batch-progress` 事件的负载：整批搬到第几项了。 */
 interface UnitBatchProgressPayload {
@@ -216,6 +232,11 @@ function UnitRow({ unit, selected, onToggle }: UnitRowProps) {
     // 后端会在动手前拦系统目录、共用容器的根、用户目录本身；前端如果只锁 system，
     // 用户勾上一整行系统盘里的 Program Files，按了按钮才被告知不行。
     const locked = !canMoveUnit(unit);
+    // 体积还没算出来的那一项：Windows 单元在扫描时只给了 0，真实大小由后台补算。
+    // 判定只认「盘符 + Windows」这一种形状，和深度清理页同一口径 ——
+    // 别的单元 size 为 0 就是真的空目录，不该显示「计算中」。
+    const isSizePending =
+        unit.size === 0 && /^[a-z]:[\\/]windows$/i.test(unit.path);
     const extensions = unit.top_extensions
         .slice(0, 3)
         .map(([ext]) => (ext.startsWith('.') ? ext : `.${ext}`))
@@ -254,7 +275,13 @@ function UnitRow({ unit, selected, onToggle }: UnitRowProps) {
                 {unit.modified ? formatDate(unit.modified) : '—'}
             </span>
             <span className="fs-xs font-semibold text-[var(--fg-secondary)] shrink-0 w-20 text-right tabular-nums">
-                {formatSize(unit.size)}
+                {/* Windows 这一项的体积是扫描后异步补算的，没回来之前显示「计算中」，
+                    不要摆一个「0 B」让人以为算错了。判定口径和深度清理页一致。 */}
+                {isSizePending ? (
+                    <span className="text-[var(--fg-muted)] animate-pulse">{t('bigFiles.unitSizeComputing')}</span>
+                ) : (
+                    formatSize(unit.size)
+                )}
             </span>
         </div>
     );
@@ -784,6 +811,59 @@ export function MovePanel({
             });
         })();
         return () => {
+            if (unlisten) unlisten();
+        };
+    }, []);
+
+    // 「Windows 系统」体积是异步补算的，扫完才推事件过来。
+    //
+    // 【为什么搬家页也要听】
+    // 这一页和深度清理页共用同一份按盘缓存。如果只在深度清理页监听，用户扫完之后
+    // 立刻切到搬家页 —— 那时补算还没跑完，搬家页从缓存读到的是 size=0，
+    // Windows 那一行就一直卡在「正在计算体积…」，直到他再切回去才补上。
+    // 两页各挂一个监听，切到哪一页都能吃到这份数据。
+    useEffect(() => {
+        let unlisten: (() => void) | null = null;
+        let cancelled = false;
+
+        void (async () => {
+            const dispose = await listen<WindowsVolumeBackfill>(
+                WINDOWS_VOLUME_BACKFILL_EVENT,
+                (event) => {
+                    const { path, size, file_count, modified } = event.payload;
+                    if (!path || size <= 0) return;
+                    // 盘符从 path 自己解析，不用界面当前选的盘 ——
+                    // 补算要跑 9~16 秒，这期间用户可能已经切到别的盘了。
+                    const driveFromPath = path.replace(/\\/g, '/').split('/')[0].slice(0, 1);
+                    patchCachedUnit(driveFromPath, path, {
+                        size,
+                        file_count,
+                        ...(modified != null ? { modified } : {}),
+                    });
+                    // 只更新「当前正看着这个盘」的那份列表，别的盘不去动
+                    setUnits((previous) => {
+                        const normalize = (value: string) => value.replace(/\\/g, '/').toLowerCase();
+                        const wanted = normalize(path);
+                        let matched = false;
+                        const next = previous.map((unit) => {
+                            if (normalize(unit.path) !== wanted) return unit;
+                            matched = true;
+                            return { ...unit, size, file_count, modified: modified ?? unit.modified };
+                        });
+                        if (!matched) return previous;
+                        return next.sort((left, right) => right.size - left.size);
+                    });
+                },
+            );
+            if (cancelled) {
+                dispose();
+            } else {
+                unlisten = dispose;
+            }
+        })();
+
+        return () => {
+            cancelled = true;
             if (unlisten) unlisten();
         };
     }, []);
