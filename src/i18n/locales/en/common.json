@@ -309,6 +309,7 @@
     "unitDetailPath": "Location",
     "unitDetailSize": "Size",
     "unitDetailExtensions": "Main types",
+    "unitSizeComputing": "Calculating size…",
     "moveRiskyWarning": "{{count}} of them are runtimes or drivers other software depends on (Python, WebView2, redistributables). Programs relying on them may not start after the move. Move anyway?",
     "unitsDeleted": "Deleted {{count}} item(s)",
     "hideRisky": "Only safe to delete",

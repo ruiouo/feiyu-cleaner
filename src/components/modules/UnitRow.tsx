@@ -23,6 +23,15 @@ interface UnitRowProps {
     locked: boolean;
     selected: boolean;
     open: boolean;
+    /**
+     * 体积是否还在后台统计（目前只有「Windows 系统」这一项会这样）。
+     *
+     * 【为什么由外层传，而不是根据 size===0 自己猜】
+     * 「体积为 0」也可能是真的空单元、或读不到权限。只有外层才知道「这一项是 Windows、
+     * 后端正在后台算」这个上下文 —— 由它明确告诉我们，比在下层用 0 值瞎猜可靠。
+     * 为 true 时体积位置显示「正在计算体积…」，而不是「0 B」。
+     */
+    sizeComputing?: boolean;
     /** 种类文案，已由外层翻译好 */
     kindLabel: string;
     /** 解锁态文案：删这一项会影响什么 */
@@ -44,6 +53,12 @@ interface UnitRowProps {
         search: string;
         expand: string;
         collapse: string;
+        /**
+         * 体积还在后台统计时的占位文案（如「正在计算体积…」）。
+         * 是否用它由 `sizeComputing` 决定 —— 只有外层知道这一项是「体积待补算」，
+         * 下层不靠 size===0 自己猜（0 也可能是真的空）。
+         */
+        computingSize: string;
     };
     onToggleSelect: () => void;
     onToggleExpand: () => void;
@@ -67,6 +82,7 @@ export function UnitRow({
     locked,
     selected,
     open,
+    sizeComputing = false,
     kindLabel,
     scopeLabel,
     extensions,
@@ -146,7 +162,15 @@ export function UnitRow({
                 </div>
 
                 <div className="text-right shrink-0">
-                    <p className="fs-md font-bold text-[var(--fg-primary)] tabular-nums">{formatSize(unit.size)}</p>
+                    {sizeComputing ? (
+                        // 体积待补算：显示带呼吸动画的占位，而不是「0 B」——
+                        // 0 B 会让人以为这一项是空的，占位文字才说得清「还在算」。
+                        <p className="fs-xs font-medium text-[var(--fg-muted)] animate-pulse tabular-nums">
+                            {labels.computingSize}
+                        </p>
+                    ) : (
+                        <p className="fs-md font-bold text-[var(--fg-primary)] tabular-nums">{formatSize(unit.size)}</p>
+                    )}
                     <p className="fs-2xs text-[var(--fg-muted)] mt-0.5">
                         {unit.modified ? formatDate(unit.modified) : ''}
                     </p>
@@ -165,7 +189,7 @@ export function UnitRow({
                     <div className="flex items-start gap-3">
                         <span className="fs-2xs text-[var(--fg-muted)] shrink-0 w-20 pt-0.5">{labels.detailSize}</span>
                         <p className="fs-xs text-[var(--fg-secondary)] flex-1">
-                            {formatSize(unit.size)}
+                            {sizeComputing ? labels.computingSize : formatSize(unit.size)}
                             {` · ${scopeLabel}`}
                         </p>
                     </div>

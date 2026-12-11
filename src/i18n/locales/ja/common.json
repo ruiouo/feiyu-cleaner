@@ -309,6 +309,7 @@
     "unitDetailPath": "場所",
     "unitDetailSize": "サイズ",
     "unitDetailExtensions": "主な種類",
+    "unitSizeComputing": "サイズを計算中…",
     "moveRiskyWarning": "うち {{count}} 件は他のソフトが使う実行環境やドライバー（Python、WebView2、ランタイムなど）です。移動すると、それらに依存するソフトが起動しない可能性があります。移動しますか？",
     "unitsDeleted": "{{count}} 件を削除しました",
     "hideRisky": "削除しても大丈夫なものだけ",

@@ -2,7 +2,7 @@
 // 磁盘信息命令
 // ============================================================================
 
-use log::info;
+use log::debug;
 use serde::Serialize;
 
 /// 磁盘信息
@@ -33,7 +33,8 @@ pub struct LocalDriveInfo {
 /// 获取C盘磁盘信息
 #[tauri::command]
 pub fn get_disk_info() -> Result<DiskInfo, String> {
-    info!("获取磁盘信息");
+    // 前端会周期性刷新磁盘列表，这条降成 debug 免得刷满日志
+    debug!("获取磁盘信息");
 
     #[cfg(target_os = "windows")]
     {
@@ -58,7 +59,8 @@ pub fn get_disk_info() -> Result<DiskInfo, String> {
 /// 获取本机固定磁盘分区列表。
 #[tauri::command]
 pub fn get_local_drives() -> Result<Vec<LocalDriveInfo>, String> {
-    info!("获取本机固定磁盘分区列表");
+    // 同上：调用很频繁，只在 debug 级别记录
+    debug!("获取本机固定磁盘分区列表");
 
     #[cfg(target_os = "windows")]
     {

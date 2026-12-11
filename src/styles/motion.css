@@ -66,6 +66,27 @@
   animation: shimmer 1.5s infinite;
 }
 
+/* ── 扫描中的滚动条纹 ──────────────────────────────────────────────────────
+   扫描时拿不到「总量」，没法画确定比例的进度条。用一条无限滚动的斜纹代替：
+   即使百分比不知道，用户也能一眼看到"在动"，不会以为卡死了。
+   纯 CSS（背景位移），不占 JS 帧、不需要每个文件重绘。 */
+@keyframes scan-stripes {
+  from { background-position: 0 0; }
+  to   { background-position: 40px 0; }
+}
+
+.animate-scan-stripes {
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--brand-green) 0,
+    var(--brand-green) 10px,
+    color-mix(in srgb, var(--brand-green) 55%, transparent) 10px,
+    color-mix(in srgb, var(--brand-green) 55%, transparent) 20px
+  );
+  background-size: 40px 40px;
+  animation: scan-stripes 0.8s linear infinite;
+}
+
 /* 脉冲发光动画 - 用于按钮 */
 @keyframes pulse-glow {
   0%, 100% {

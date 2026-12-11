@@ -39,6 +39,7 @@ If output contains unreadable characters, inspect the exit code first.
 - 写文件用文件编辑工具，不要用 Python 脚本写入（反斜杠等转义会被解释，容易把内容改坏）
 - 界面文案的 i18next 插值必须写双花括号 `{{count}}` / `{{path}}`；单花括号不会被替换，会原样显示给用户，四种语言要同步改
 - 搬家页只搬不删，不能复用深度清理的「删整个文件夹 / 删这一个文件」文案，要用搬家专用键（`moveScope*`），深度清理那边保持原样
+- 产品名四种语言要一致：中文「肥鱼清理」、英文 `Feiyu Cleaner`，不要意译/音译成 Fatfish Cleaner、飞鱼 等；日文、繁中也不要用中文原字混排
 
 ---
 
@@ -138,6 +139,7 @@ If output contains unreadable characters, inspect the exit code first.
 - 所有可能失败的逻辑必须处理异常
 - 不允许吞异常（catch 后无处理）
 - 错误信息要明确、可定位问题
+- 搬家 / 删除等操作给用户看的失败提示要说人话（如「有程序正在使用这个文件夹」「相关服务正在运行」），不要直接甩 `os error 5`、拒绝访问这类系统错误
 - 异步代码必须考虑失败分支
 
 ---

@@ -57,7 +57,7 @@ import {
 } from '../../api/commands';
 import { formatSize } from '../../utils/format';
 import { UNIT_GROUP_ORDER, unitGroupLabelKey, unitGroupOf, splitLargeSection, type UnitGroupKey } from '../../utils/unitGroups';
-import { getCachedUnits, invalidateCachedUnits, setCachedUnits } from '../../utils/diskUnitCache';
+import { getCachedUnits, invalidateCachedUnits, setCachedUnits, patchCachedUnit } from '../../utils/diskUnitCache';
 import { UnitRow } from './UnitRow';
 import { openSearchUrl } from '../../utils/searchEngine';
 import type { DiskUnit } from '../../types';
@@ -77,6 +77,25 @@ interface DiskUnitScanProgress {
     backend: string;
     elapsed_ms: number;
 }
+
+/**
+ * 「Windows 系统」单元的异步体积补算结果，对齐后端 WindowsVolumeBackfill。
+ *
+ * 【为什么单独一个事件】
+ * 统计 C:\Windows 整棵树（18 万文件）要 9~16 秒。如果扫描时同步算，用户就得
+ * 干等这一段；所以后端改成扫描先返回（Windows 那项 size 先给 0），算完再推这个
+ * 事件过来，前端把数字补上。Windows 单元本来就不能删不能搬，晚几秒出现无所谓。
+ */
+interface WindowsVolumeBackfill {
+    /** 固定是 `<盘符>:\Windows`，用来定位是哪一项 */
+    path: string;
+    size: number;
+    file_count: number;
+    modified: number | null;
+}
+
+/** 后端补算 Windows 体积完成后推送的事件名。 */
+const WINDOWS_VOLUME_BACKFILL_EVENT = 'disk-unit-scan:windows-volume';
 
 /** 单元种类 → 界面文案 key。 */
 const UNIT_KIND_LABEL_KEY: Record<string, string> = {
@@ -142,6 +161,14 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
     // 而且换个盘就得从头再来。分开扫，先出 C 盘的结果，用户想清 D 盘再切过去。
     // 初始留空，等盘列表回来校正成系统盘（见下面的 effect）。
     const [selectedDrive, setSelectedDrive] = useState('');
+    // 当前选中的盘，给「事件监听」这类只挂一次、却要读最新盘符的 effect 用。
+    // 【为什么用 ref 而不是把 selectedDrive 塞进依赖】把 selectedDrive 放进监听 effect
+    // 的依赖里，会让每换一次盘就重新解绑/绑定一次监听；而 ref 始终指向最新值，
+    // 监听只需挂一次就能读到当前盘。
+    const selectedDriveRef = useRef('');
+    useEffect(() => {
+        selectedDriveRef.current = selectedDrive;
+    }, [selectedDrive]);
     // 排序：默认按大小 —— 来这一页就是为了腾空间；按最久没用，是另一种问法（"这些我多久没碰过"）。
     const [sortMode, setSortMode] = useState<'size' | 'idle'>('size');
     /**
@@ -201,22 +228,48 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
     }, [resetResult]);
 
     // 监听扫描进度事件
+    //
+    // 【为什么要节流到 ~400ms 再渲染】
+    // 后端每 200ms 发一次进度，walkdir 一次全盘扫描要发几百次（实测 123 秒发了 588 次）。
+    // 每次都 setState 会让整个 BigFilesModule 重渲染，列表长了（几百个单元）时这部分
+    // 开销实打实吃在主线程上，反而拖慢扫描。这里收下每条事件、只保留最新一份，
+    // 用 400ms 的节流窗口统一刷一次界面 —— 数字照样在跳，重渲染却少了一半多。
     useEffect(() => {
         let unlisten: (() => void) | null = null;
+        // 最近一条还没渲染的进度；节流窗口到点就把它刷上去
+        let pending: DiskUnitScanProgress | null = null;
+        let flushTimer: ReturnType<typeof setTimeout> | null = null;
+        let lastFlush = 0;
+        const THROTTLE_MS = 400;
+
+        const flush = () => {
+            flushTimer = null;
+            lastFlush = Date.now();
+            if (!pending) return;
+            const { processed, unit_count, backend, stage, elapsed_ms, message } = pending;
+            pending = null;
+            setScannedCount(processed || 0);
+            setScanStage(stage || '');
+            setBackendElapsedMs(elapsed_ms || 0);
+            setScanDetail(message || '');
+            if (backend) {
+                setScanBackend(backend);
+            }
+            // 归类阶段已经能知道有多少个单元，顺便把进度条上的数字顶上去。
+            if (unit_count > 0) {
+                updateModuleState('bigFiles', { fileCount: unit_count });
+            }
+        };
 
         const setupListener = async () => {
             unlisten = await listen<DiskUnitScanProgress>('disk-unit-scan:progress', (event) => {
-                const { processed, unit_count, backend, stage, elapsed_ms, message } = event.payload;
-                setScannedCount(processed || 0);
-                setScanStage(stage || '');
-                setBackendElapsedMs(elapsed_ms || 0);
-                setScanDetail(message || '');
-                if (backend) {
-                    setScanBackend(backend);
-                }
-                // 归类阶段已经能知道有多少个单元，顺便把进度条上的数字顶上去。
-                if (unit_count > 0) {
-                    updateModuleState('bigFiles', { fileCount: unit_count });
+                pending = event.payload;
+                const since = Date.now() - lastFlush;
+                if (since >= THROTTLE_MS) {
+                    flush();
+                } else if (flushTimer === null) {
+                    // 窗口内不再重排定时器，保证「最迟 400ms 一定刷一次」
+                    flushTimer = setTimeout(flush, THROTTLE_MS - since);
                 }
             });
         };
@@ -224,6 +277,7 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
         setupListener();
 
         return () => {
+            if (flushTimer !== null) clearTimeout(flushTimer);
             if (unlisten) {
                 unlisten();
             }
@@ -240,6 +294,80 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
         }, 200);
         return () => clearInterval(interval);
     }, [moduleState.status]);
+
+    // 接收「Windows 系统」体积的异步补算结果
+    //
+    // 【为什么这个监听要独立于扫描】
+    // 后端扫完就把结果返回了（Windows 那项 size 是 0），9~16 秒后体积才算完并推
+    // 这个事件。所以监听必须一直挂着，不能只挂在「扫描中」那段时间里 —— 否则事件
+    // 到达时监听已经解绑了，数字永远补不上。
+    //
+    // 收到之后要做两件事：替换那一项的体积/文件数，然后**重新排序**。因为 Windows
+    // 从 0 变成几十 GB 之后，它在「按大小」视图里应该排到最前面去。
+    useEffect(() => {
+        let dispose: (() => void) | null = null;
+        let cancelled = false;
+
+        const setup = async () => {
+            const unlisten = await listen<WindowsVolumeBackfill>(
+                WINDOWS_VOLUME_BACKFILL_EVENT,
+                (event) => {
+                    const { path, size, file_count, modified } = event.payload;
+                    if (!path || size <= 0) return;
+                    // 先把体积写回共享缓存，再更新界面。
+                    //
+                    // 【为什么必须写回缓存】
+                    // 补算事件只发一次。如果只改组件 state，用户切到搬家页、或离开这一页
+                    // 再回来（此时 handleScan 走的是缓存分支 getCachedUnits），读到的还是
+                    // size=0 那份旧快照，而事件不会为它再发一遍 —— Windows 就永远停在
+                    // 「正在计算体积…」。缓存按盘存在模块级，这里不知道是哪个盘，
+                    // 所以把当前选中的盘传进去（补算只针对刚扫过的那个盘）。
+                    patchCachedUnit(selectedDriveRef.current, path, {
+                        size,
+                        file_count,
+                        // modified 可能为 null：null 时不覆盖缓存里的旧值（与下面更新 state 的口径一致）
+                        ...(modified != null ? { modified } : {}),
+                    });
+                    setUnits((previous) => {
+                        let matched = false;
+                        // 路径比较：统一斜杠方向再小写。
+                        // 【为什么不直接比字符串】后端在不同地方拼路径，可能给
+                        // 单反斜杠或双反斜杠；只做小写比较会漏。把反斜杠统一成斜杠
+                        // 再比较，形状差异就抹平了。
+                        const normalize = (value: string) =>
+                            value.replace(/\\/g, '/').toLowerCase();
+                        const wanted = normalize(path);
+                        const next = previous.map((unit) => {
+                            if (normalize(unit.path) !== wanted) return unit;
+                            matched = true;
+                            return {
+                                ...unit,
+                                size,
+                                file_count,
+                                modified: modified ?? unit.modified,
+                            };
+                        });
+                        // 没匹配到说明用户已经切走了或重新扫过了，直接原样返回不制造新数组
+                        if (!matched) return previous;
+                        // 体积变了要重排，否则 Windows 会一直卡在「0 字节」那个位置
+                        return next.sort((left, right) => right.size - left.size);
+                    });
+                },
+            );
+            if (cancelled) {
+                unlisten();
+            } else {
+                dispose = unlisten;
+            }
+        };
+
+        setup();
+
+        return () => {
+            cancelled = true;
+            if (dispose) dispose();
+        };
+    }, []);
 
     // 开始扫描 (带防抖 — scanningRef 防止重复触发)
     /**
@@ -364,6 +492,23 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
 
     /** 风险 5 不给删除入口；其余（含 4 可删但不建议）都能勾。 */
     const isLocked = useCallback((unit: DiskUnit) => unit.risk_level >= 5, []);
+
+    /**
+     * 这一项的体积是不是还在后台统计。
+     *
+     * 【为什么只认「Windows 系统」这一种】
+     * 后端把 Windows 整棵树的体积改成异步补算（18 万文件要 9~16 秒），扫描刚返回时
+     * 它 size/file_count 都是 0，等 `disk-unit-scan:windows-volume` 事件回来才替换。
+     * 这段时间里界面要显示「正在计算体积…」而不是「0 B」。
+     *
+     * 后端所有单元里只有 Windows 是这种「先 0 占位、后台补算」的（System 单元只由
+     * Windows 目录产生，见 disk_units.rs 的 unit_kind_of）。用「0 字节 + 路径第一层是
+     * windows」两个条件一起判，比单看 size===0 稳 —— 万一别的单元真读到 0 也不会误显示。
+     */
+    const isSizePending = useCallback(
+        (unit: DiskUnit) => unit.size === 0 && /^[a-z]:[\\/]windows$/i.test(unit.path),
+        [],
+    );
 
     const toggleUnitSelection = useCallback((unit: DiskUnit) => {
         // 不能选的项点了没反应：界面上已经写着原因，比弹框打断更省事。
@@ -879,18 +1024,37 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
                             <p className="fs-xs text-[var(--fg-muted)] mt-1">
                                 {t('bigFiles.engineLabel')}: {scanBackend === 'mft' ? t('bigFiles.mft') : scanBackend === 'walkdir' ? t('bigFiles.walkdir') : t('bigFiles.detecting')}
                             </p>
+
+                            {/* 【为什么要单独把「已处理文件数」做大】
+                                之前这个数字缩在 fs-xs + fg-faint 的一行小字里，和阶段文案挤在一起，
+                                用户根本注意不到，于是觉得「界面卡住了、没在动」。文件数是扫描时唯一
+                                持续增长的量，它跳动就是「我在干活」最直接的信号 —— 所以提到主视觉：
+                                大字号、品牌色、数字位宽固定（tabular-nums），一秒钟跳好几次。 */}
+                            <div className="mt-4 flex items-baseline justify-center gap-2 tabular-nums">
+                                <span className="fs-xl font-bold text-[var(--brand-green)]">
+                                    {scannedCount.toLocaleString()}
+                                </span>
+                                <span className="fs-xs text-[var(--fg-muted)]">{t('files')}</span>
+                                {displayElapsedSeconds > 0 && (
+                                    <span className="fs-xs text-[var(--fg-faint)] ml-1">{displayElapsedSeconds}s</span>
+                                )}
+                            </div>
+
+                            {/* 滚动条纹：拿不到总量、画不出确定进度条，就用一条一直在走的斜纹
+                                表达「在动」。纯 CSS 背景位移，不占 JS 帧。 */}
+                            <div className="mt-3 w-full max-w-sm h-1.5 rounded-full overflow-hidden bg-[var(--bg-hover)]">
+                                <div className="h-full w-full animate-scan-stripes" />
+                            </div>
+
                             {localizedScanStage && (
-                                <p className="fs-xs text-[var(--fg-faint)] mt-1 max-w-md truncate">
+                                <p className="fs-xs text-[var(--fg-faint)] mt-2 max-w-md truncate">
                                     {localizedScanStage}
                                 </p>
                             )}
-                            {(scannedCount > 0 || displayElapsedSeconds > 0) && (
-                                <p className="fs-xs text-[var(--fg-faint)] mt-1 flex items-center gap-2 tabular-nums">
-                                    <span>{t('fileCount', { count: scannedCount.toLocaleString() })}</span>
-                                    {displayElapsedSeconds > 0 && <span>{displayElapsedSeconds}s</span>}
-                                    <ScanTimingPopover
-                                        groups={scanDetail ? [{ title: '', rows: [], note: scanDetail }] : []}
-                                    />
+                            {scanDetail && (
+                                <p className="fs-2xs text-[var(--fg-faint)] mt-1 flex items-center gap-1">
+                                    <ScanTimingPopover groups={[{ title: '', rows: [], note: scanDetail }]} />
+                                    <span className="truncate max-w-md">{scanDetail}</span>
                                 </p>
                             )}
                         </div>
@@ -955,6 +1119,7 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
                                                     key={unit.path}
                                                     unit={unit}
                                                     locked={locked}
+                                                    sizeComputing={isSizePending(unit)}
                                                     selected={selectedUnits.has(unit.path)}
                                                     open={expandedUnits.has(unit.path)}
                                                     kindLabel={t(unitKindLabelKey(unit, section.key))}
@@ -982,6 +1147,7 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
                                                         search: t('searchDeletionAdvice'),
                                                         expand: t('bigFiles.groupExpand'),
                                                         collapse: t('bigFiles.groupCollapse'),
+                                                        computingSize: t('bigFiles.unitSizeComputing'),
                                                     }}
                                                     onToggleSelect={() => toggleUnitSelection(unit)}
                                                     onToggleExpand={() => toggleUnitExpanded(unit.path)}
@@ -1036,6 +1202,7 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
                                                                     key={unit.path}
                                                                     unit={unit}
                                                                     locked={locked}
+                                                                    sizeComputing={isSizePending(unit)}
                                                                     selected={selectedUnits.has(unit.path)}
                                                                     open={expandedUnits.has(unit.path)}
                                                                     kindLabel={t(unitKindLabelKey(unit, section.key))}
@@ -1061,6 +1228,7 @@ export function BigFilesModule({ layoutMode = 'cards', isPageActive = true }: Mo
                                                                         search: t('searchDeletionAdvice'),
                                                                         expand: t('bigFiles.groupExpand'),
                                                                         collapse: t('bigFiles.groupCollapse'),
+                                                                        computingSize: t('bigFiles.unitSizeComputing'),
                                                                     }}
                                                                     onToggleSelect={() => toggleUnitSelection(unit)}
                                                                     onToggleExpand={() => toggleUnitExpanded(unit.path)}

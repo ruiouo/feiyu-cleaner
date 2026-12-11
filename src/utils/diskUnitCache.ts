@@ -95,6 +95,36 @@ export function invalidateCachedUnits(drive: string, removedPaths: string[]): vo
     cache.set(key, { units: remaining, scannedAt: entry.scannedAt });
 }
 
+/**
+ * 就地更新缓存里某一项的字段（例如「Windows 系统」的体积后台算完了）。
+ *
+ * 【为什么需要单独一个函数，而不是拿 get + set 拼】
+ * 后台补算的事件只发一次。如果只更新了组件里那份 state、没写回缓存，
+ * 用户切到搬家页、或离开这一页再回来（走的是缓存分支）时读到的还是 size=0，
+ * 而那个补算事件不会为这份旧快照再发一遍 —— Windows 就会永远停在「正在计算」。
+ *
+ * 【为什么保留原来的 scannedAt】
+ * 这不是一次新的扫描，只是把一项的体积补上。延长过期时间会让这份旧清单
+ * 活得更久，反而增加「拿旧数据去删」的风险。
+ */
+export function patchCachedUnit(drive: string, path: string, patch: Partial<DiskUnit>): void {
+    const key = normalizeDrive(drive);
+    if (!key) return;
+    const entry = cache.get(key);
+    if (!entry) return;
+    const target = path.replace(/\//g, '\\').toLowerCase();
+    let changed = false;
+    const units = entry.units.map((unit) => {
+        if (unit.path.replace(/\//g, '\\').toLowerCase() !== target) return unit;
+        changed = true;
+        return { ...unit, ...patch };
+    });
+    if (!changed) return;
+    // 体积变了要重排，和界面上的排序保持一致
+    units.sort((left, right) => right.size - left.size);
+    cache.set(key, { units, scannedAt: entry.scannedAt });
+}
+
 /** 整个盘的内容都变了（例如刚搬家把一批目录挪走），下次必须重扫。 */
 export function dropCachedUnits(drive: string): void {
     const key = normalizeDrive(drive);

@@ -4,6 +4,12 @@ English version. See [中文](CHANGELOG-zh.md).
 
 This software is developed and maintained independently; earlier release history is no longer listed.
 
+## v2.48.0
+
+- You can finally see the scan working: it used to be one faint line of tiny text with a number too small to notice, easy to mistake for a freeze. The "files looked at so far" count now sits big and bold in the middle, ticking away, with a moving stripe below it — obviously not stuck.
+- The "Windows system" item in Deep clean no longer makes you wait: the list appears right after the scan, this item shows "Calculating size…" first, and the real size fills in a few seconds later instead of blocking for that dozen-plus seconds.
+- Smoother scanning: the backend reports progress every 0.2 seconds, and the page used to redraw on every report — with a long list that actually slowed the scan. It now batches those redraws; the number still ticks and the scan is faster.
+
 ## v2.47.0
 
 - When a move or delete fails, it now tells you the reason and what to do — for example "a program or background service is using it; close the relevant software (Office, antivirus, sync client) and try again" — instead of a raw system error you cannot act on.

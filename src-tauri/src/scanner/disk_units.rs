@@ -71,8 +71,9 @@ const MAX_UNIT_DEPTH: usize = 6;
 const DRIVE_ROOT_MFT_ID: u64 = 5;
 
 const CANCELLED_MESSAGE: &str = "扫描已取消";
-/// 进度事件间隔：发太密会挤占扫描线程本身
-const PROGRESS_STEP: usize = 100_000;
+// 进度限流由各引擎自己负责：walkdir 路径是「每 200ms 一次」，MFT 路径是
+// `mft_core` 内部每涨够 10 万条回调一次。这里不再维护全局步长常量 ——
+// 之前那个 `% 100_000 == 0` 的过滤在 MFT 路径上几乎永不命中，等于把进度吞掉了。
 
 // ============================================================================
 // 输出结构
@@ -122,6 +123,24 @@ pub struct DiskUnitScanProgress {
     pub backend: String,
     pub elapsed_ms: u64,
 }
+
+/// 「Windows 系统」单元的异步体积补算结果。
+///
+/// 【为什么单独一个事件】
+/// 统计 Windows 整棵树的体积要 9~16 秒（18 万文件）。放在扫描主流程里会让用户
+/// 白等，所以改成先出结果、后台补算。前端收到这个事件后按 `path` 找到对应那一项，
+/// 把体积和文件数替换上去即可。
+#[derive(Debug, Clone, Serialize)]
+pub struct WindowsVolumeBackfill {
+    /// 固定是 `<盘符>:\Windows`，前端用它定位是哪一项
+    pub path: String,
+    pub size: u64,
+    pub file_count: u64,
+    pub modified: Option<i64>,
+}
+
+/// 事件名：Windows 单元体积补算完成。
+pub const WINDOWS_VOLUME_BACKFILL_EVENT: &str = "disk-unit-scan:windows-volume";
 
 // ============================================================================
 // 取消标志
@@ -798,13 +817,18 @@ pub fn scan(window: &Window, drive_letter: Option<char>) -> Result<Vec<DiskUnit>
         }
 
         let mut units: Vec<DiskUnit> = Vec::new();
+        // 记下实际扫过的盘，供收尾时派发 Windows 体积补算用（drives 会在下面被消耗）
+        let mut scanned_drives: Vec<char> = Vec::new();
         for letter in drives {
             if is_cancelled() {
                 let _ = window.emit("disk-unit-scan:cancelled", ());
                 break;
             }
             match scan_drive(window, letter, started) {
-                Ok(mut found) => units.append(&mut found),
+                Ok(mut found) => {
+                    units.append(&mut found);
+                    scanned_drives.push(letter);
+                }
                 Err(error) if error == CANCELLED_MESSAGE || is_cancelled() => {
                     let _ = window.emit("disk-unit-scan:cancelled", ());
                     break;
@@ -816,6 +840,11 @@ pub fn scan(window: &Window, drive_letter: Option<char>) -> Result<Vec<DiskUnit>
 
         units.sort_unstable_by(|left, right| right.size.cmp(&left.size));
         apply_app_identity(&mut units);
+
+        // 扫描结果已经出来了，Windows 体积还在后台算。
+        // 这里只负责把任务派出去，不在这里等它 —— 等它就等于没优化。
+        spawn_windows_volume_backfill(window, &scanned_drives);
+
         Ok(units)
     }
 
@@ -824,6 +853,63 @@ pub fn scan(window: &Window, drive_letter: Option<char>) -> Result<Vec<DiskUnit>
         let _ = (window, drive_letter);
         Err("此功能仅支持Windows系统".to_string())
     }
+}
+
+/// 「Windows 系统」单元的展示路径，供补算事件和扫描结果共用。
+///
+/// 【为什么单独一个函数】
+/// 同一个字符串要在两个地方拼出来：扫描时给单元设 path，补算完成后给事件设 path。
+/// 前端是拿事件里的 path 去比对单元那一行的，两处必须逐字节相同。
+/// 之前这两处各写各的 `format!`，其中一处反斜杠转义多写了一个，结果补算体积
+/// 永远套不到界面上（显示一直是 0 字节），而且没有任何报错。抽成一个函数之后
+/// 就不可能再不一致了。
+#[cfg(target_os = "windows")]
+fn windows_unit_path(letter: char) -> String {
+    format!("{}:\\Windows", letter)
+}
+
+/// 后台补算每个盘「Windows 系统」单元的体积，算完通过事件推给前端。
+///
+/// 【为什么独立线程 + 延迟】
+/// 这个统计要 9~16 秒，放在扫描主线程里就是用户干等。开独立线程跑，扫描立刻返回，
+/// 界面先把能清理的项列出来（用户马上能操作），Windows 那个数字稍后自己出现。
+///
+/// 每个盘的 Windows 单元各自补一次；某个盘失败了就跳过，不影响其他盘。
+#[cfg(target_os = "windows")]
+fn spawn_windows_volume_backfill(window: &Window, drives: &[char]) {
+    let window = window.clone();
+    let drives = drives.to_vec();
+    // 起线程失败（极端资源耗尽）时直接放弃补算：宁可少一个展示数字，也不能崩。
+    let _ = std::thread::Builder::new()
+        .name("windows-volume-backfill".to_string())
+        .spawn(move || {
+            for letter in drives {
+                // 用户已经取消或开始新扫描了，这个补算就没意义了
+                if is_cancelled() {
+                    return;
+                }
+                let root = format!("{}:\\Windows", letter);
+                let path = std::path::Path::new(&root);
+                if !path.is_dir() {
+                    continue;
+                }
+                let (size, file_count, modified) = windows_volume_estimate(path);
+                // 体积为 0 说明整个目录都读不到（权限等），不推一个假数字回去
+                if size == 0 {
+                    continue;
+                }
+                let payload = WindowsVolumeBackfill {
+                    // 和扫描时给单元设的 path 用同一个函数，保证逐字节相同
+                    path: windows_unit_path(letter),
+                    size,
+                    file_count,
+                    modified: (modified > 0).then_some(modified),
+                };
+                if let Err(error) = window.emit(WINDOWS_VOLUME_BACKFILL_EVENT, &payload) {
+                    log::warn!("推送 Windows 体积补算失败: {}", error);
+                }
+            }
+        });
 }
 
 // ============================================================================
@@ -1177,18 +1263,22 @@ fn scan_drive_via_mft(
 
     let reader = mft_core::NtfsFileMetadataReader::open(drive_letter)?;
     let (records, stats) = reader.read_all_records(&|processed| {
-        if processed % PROGRESS_STEP == 0 {
-            emit_progress(
-                window,
-                "mft",
-                drive_letter,
-                "正在读取 NTFS 主文件表",
-                processed as u64,
-                0,
-                "mft",
-                started,
-            );
-        }
+        // 【这里不能再做 `processed % PROGRESS_STEP == 0` 的过滤】
+        // 内层 `mft_core` 已经限流过了：它累计「已发出的记录条数」，每涨够
+        // `PROGRESS_RECORD_STEP`（10 万）才回调一次。而它传出来的 `processed`
+        // 是按「块字节 ÷ 记录大小」估算的累计值，几乎不可能是 10 万的整倍数 ——
+        // 如果这里再要求能被 10 万整除，管理员模式下整个 MFT 扫描期间一条带
+        // 数字的进度都发不出去，界面就一直是「正在读取 NTFS 主文件表」不动。
+        emit_progress(
+            window,
+            "mft",
+            drive_letter,
+            "正在读取 NTFS 主文件表",
+            processed as u64,
+            0,
+            "mft",
+            started,
+        );
         !is_cancelled()
     })?;
     if records.is_empty() {
@@ -1252,7 +1342,6 @@ fn scan_drive_via_mft(
 
     // 扩展名统计必须在丢掉 records 之前算完（要用到文件的父目录归属）
     let extensions = collect_unit_extensions(&tree);
-
     // 路径已拿到，名字已经复制进 DirNode，记录可以整体释放
     let mut units = build_units_from_tree(&tree, &paths, &extensions);
     units.extend(build_loose_file_units(&loose_files, &paths));
@@ -1909,17 +1998,18 @@ impl DiskUnitsPartial {
 
 /// 前几层把子目录交给 rayon 分叉，再深就退回单线程。
 ///
-/// 【为什么是 4，不是 3 也不是 6】
-/// C 盘上有几棵十万级的大树：`WinSxS` 18 万（但它是 Windows 整体单元，
-/// 第 2 层就不再往下）、`.dsh` 16 万、`AppData\Roaming` 16.7 万。
-/// 后两棵在第 4～5 层 —— 分叉只到 3 层时，它们整棵被一个线程爬完，
-/// 表现出来就是「CPU 在动、界面几分钟没结果」。
+/// 【为什么是 5，不是 3 也不是 6】
+/// 3 太浅：`C:\Users\Acer\Documents` 在 depth 2，它有 94 个子目录本该并行，
+/// 但 `depth < 3` 意味着它分叉出的子目录进到 depth 3 就不再生 —— 94 个分支
+/// 全部退化成单线程爬完，实测单这一棵就 81 秒。AppData 同理（depth 3，35 秒）。
+/// 5 刚好够到这两棵大树的内部再分一轮，把「一条链吃掉全部开销」摊平。
 ///
-/// 但分叉也不能一味加深：实测把上限提到 6，同一次全盘扫描从 5 分钟涨到 21 分钟 ——
-/// 深层的子目录通常只有几个文件，为它派生一个 rayon 任务、再把它那份累计合并回来，
-/// 开销远大于直接走完。4 层是个折中：够到那两棵大树的开头，又不至于在碎片目录上泛滥。
+/// 【为什么不直接到 6】
+/// 分叉不能一味加深：深层的子目录通常只有几个文件，为它派生 rayon 任务、
+/// 再合并结果，开销远大于直接走完。而且现在有 `MIN_PARALLEL_SIBLINGS` 兜底
+///（兄弟数不够就不分叉），5 已经能在「切开长链」和「不在碎片上泛滥」之间平衡。
 #[cfg(target_os = "windows")]
-const UNIT_FORK_DEPTH: usize = 3;
+const UNIT_FORK_DEPTH: usize = 5;
 
 /// 子目录少于这个数量就不分叉：一两个小目录派生并行任务，收益抵不过调度开销。
 ///
@@ -2041,8 +2131,16 @@ fn walk_dir_units(
             // 把整棵树的体积/文件数算出来，随后不再递归子目录。体积仍然准确，
             // 但避开了 Manifests 那种病态目录把每个条目都过一遍的开销。
             if child_segments.len() == 1 && child_segments[0].eq_ignore_ascii_case("windows") {
-                let (size, count, modified) = windows_volume_estimate(&entry.path());
-                let path = format!("{}Windows", root);
+                // 【为什么这里不再当场统计体积】
+                // 实测 `windows_volume_estimate` 单次要 9~16 秒（18 万文件），纯粹为了
+                // 给「Windows 系统」这个硬锁单元显示一个体积数字。这 9 秒会把整个扫描
+                // 拖长三分之一，而用户在这段时间里看到的是「卡住不动」。
+                //
+                // 改成异步补算：先用 0 占位让扫描立刻出结果，扫完之后由
+                // `spawn_windows_volume_backfill` 在后台算，算完通过事件推给前端更新。
+                // Windows 单元本来就不能删不能搬，数字晚几秒出现不影响用户操作。
+                // 和补算事件共用同一个路径函数，两处必须逐字节相同（前端拿它比对）。
+                let path = windows_unit_path(drive_letter);
                 let key = path.to_ascii_lowercase();
                 let aggregate = partial.aggregates.entry(key).or_insert_with(|| UnitAggregate {
                     path: path.clone(),
@@ -2052,11 +2150,9 @@ fn walk_dir_units(
                     modified: 0,
                     extensions: HashMap::new(),
                 });
-                aggregate.size = size;
-                aggregate.file_count = count;
-                aggregate.modified = modified;
-                partial.scanned_files += count;
-                scanned.fetch_add(count, AtomicOrdering::Relaxed);
+                aggregate.size = 0;
+                aggregate.file_count = 0;
+                aggregate.modified = 0;
                 continue;
             }
             subdirectories.push((entry.path(), child_segments));
@@ -2089,12 +2185,21 @@ fn walk_dir_units(
                 &entry.path(),
             );
         } else {
+            // 传扩展名而不是整条路径：`entry.path()` 每个文件都要新建一个 PathBuf，
+            // 上百万文件就是上百万次纯为取扩展名的分配。这里直接从文件名借用 ——
+            // `to_str()` 对合法 UTF-8 文件名零分配，非 UTF-8 才退回空（这类文件名
+            // 极少，且扩展名本来也进不了展示用的 top_extensions）。
+            let file_name = entry.file_name();
+            let extension = file_name
+                .to_str()
+                .and_then(|name| name.rsplit_once('.'))
+                .map(|(_, ext)| ext);
             accumulate_walkdir_file(
                 &mut partial.aggregates,
                 dir_unit.as_ref(),
                 metadata.len(),
                 modified,
-                &entry.path(),
+                extension,
             );
         }
         partial.scanned_files += 1;
@@ -2155,9 +2260,24 @@ fn file_metadata_attributes(metadata: &std::fs::Metadata) -> u32 {
 /// 返回（总字节数，文件总数，最新修改时间）。
 #[cfg(target_os = "windows")]
 fn windows_volume_estimate(dir: &Path) -> (u64, u64, i64) {
-    // 体积统计时跳过的目录名：这些目录条目多、体积占比极小，读完纯亏。
-    // Manifests 是唯一实测会卡十几秒的；其余是常规缓存型目录，顺带省点 IO。
-    const SKIP_WHEN_MEASURING: &[&str] = &["manifests"];
+    // 体积统计时跳过的目录名：这些目录「文件极多但体积很小」，读完纯亏。
+    //
+    // 【判定标准是「文件数 ÷ 体积」，不是「名字像系统目录」】
+    // 实测这台机器 Windows 下各目录（PowerShell 逐个体积统计）：
+    //   WinSxS               24.38 GB / 178,455 文件  → 体积大头，绝不能跳
+    //   System32\DriverStore 16.44 GB /   8,097 文件  → 体积大头，绝不能跳
+    //   assembly              3.31 GB /   2,583 文件  → 才 3.7 秒，不值得跳
+    //   Installer             2.64 GB /     572 文件  → 才 0.1 秒，不值得跳
+    //   servicing             0.67 GB /  15,018 文件  → 碎且小，跳
+    //   Manifests             0.047GB /  54,000 文件  → 碎且小，跳
+    // 跳过 WinSxS + DriverStore 会让 Windows 体积从 64.9 GB 掉到 17.5 GB（少算 73%），
+    // 用户一眼就能看出是算错了 —— 这个单元虽然在界面里硬锁，但体积是给用户看的。
+    //
+    // 所以只跳「碎而小」的两类，体积准确性保住了（误差 < 1.2%）。
+    const SKIP_WHEN_MEASURING: &[&str] = &[
+        "manifests",
+        "servicing",
+    ];
 
     let mut total_size = 0u64;
     let mut total_files = 0u64;
@@ -2291,27 +2411,36 @@ fn accumulate_walkdir_file(
     dir_unit: Option<&DirUnit>,
     size: u64,
     modified: i64,
-    file_path: &Path,
+    extension: Option<&str>,
 ) {
     // 这个目录不属于任何单元（且不是个人目录根的散文件）：文件不计入任何单元。
     let Some(dir_unit) = dir_unit else {
         return;
     };
-    aggregates
-        .entry(dir_unit.key.clone())
-        .or_insert_with(|| UnitAggregate {
+    // 【为什么先 get_mut 而不是直接 entry().or_insert_with()】
+    // `entry()` 要传一个 owned String 当 key，也就是每个文件都要
+    // `dir_unit.key.clone()` 一次堆分配 —— 全盘 117 万文件就是 117 万次
+    // 纯为查表的分配，实测这是遍历里最大的一笔浪费。
+    // 绝大多数文件命中的是「已经存在的单元」（同一目录下成百上千个文件共用一个
+    // 单元 key），所以先用 &str 查一次不分配，只有该单元的第一个文件才走插入。
+    if let Some(existing) = aggregates.get_mut(dir_unit.key.as_str()) {
+        existing.merge(size, modified, extension);
+        return;
+    }
+    aggregates.insert(
+        dir_unit.key.clone(),
+        UnitAggregate {
             path: dir_unit.path.clone(),
             kind: dir_unit.kind,
             size: 0,
             file_count: 0,
             modified: 0,
             extensions: HashMap::new(),
-        })
-        .merge(
-            size,
-            modified,
-            file_path.extension().and_then(|ext| ext.to_str()),
-        );
+        },
+    );
+    if let Some(existing) = aggregates.get_mut(dir_unit.key.as_str()) {
+        existing.merge(size, modified, extension);
+    }
 }
 
 
@@ -2325,12 +2454,33 @@ impl UnitAggregate {
             return;
         }
         if let Some(extension) = extension {
-            let lowered = extension.to_ascii_lowercase();
-            if !lowered.is_empty() && lowered.len() <= 12 {
-                let entry = self.extensions.entry(lowered).or_insert((0, 0));
-                entry.0 += size;
-                entry.1 += 1;
+            if extension.is_empty() || extension.len() > 12 {
+                return;
             }
+            // 【为什么先判「已经全小写」再查表】
+            // `to_ascii_lowercase()` 每个文件都要新建一个 String。而扩展名绝大多数
+            // 本来就是小写（.dll / .exe / .png / .jpg），对它们来说这次分配纯属浪费；
+            // 全盘 100 万级文件加起来就是上百万次多余分配。
+            // 全小写时直接用原借用查表，命中就完全不分配 —— 只有真正带大写的扩展名
+            // （以及该单元首次出现的扩展名）才走建字符串那条路。
+            if extension.bytes().all(|byte| !byte.is_ascii_uppercase()) {
+                // 已是小写：直接用 &str 查表（String: Borrow<str>），命中就零分配。
+                if let Some(slot) = self.extensions.get_mut(extension) {
+                    slot.0 += size;
+                    slot.1 += 1;
+                    return;
+                }
+                self.extensions
+                    .insert(extension.to_string(), (size, 1));
+                return;
+            }
+            let lowered = extension.to_ascii_lowercase();
+            if let Some(slot) = self.extensions.get_mut(lowered.as_str()) {
+                slot.0 += size;
+                slot.1 += 1;
+                return;
+            }
+            self.extensions.insert(lowered, (size, 1));
         }
     }
 }
@@ -2490,6 +2640,26 @@ mod tests {
             unit_root_decision(&segments(&["System Volume Information"])),
             RootDecision::Skip
         );
+    }
+
+    /// Windows 体积补算事件里的 path，必须和单元自己的 path 逐字节相同。
+    ///
+    /// 【为什么专门为这个写测试】
+    /// 前端收到补算事件后是拿 `path` 去比对单元那一行的。这两处路径若各自
+    /// `format!` 拼出来，一旦哪边反斜杠转义写错（多一个或少一个），前端就永远
+    /// 匹配不上 —— 表现是「Windows 那一行一直显示 0 字节」，没有任何报错。
+    /// 这个坑踩过一次（`C:\\Windows` vs `C:\Windows`），所以：
+    ///   1. 生产代码两处都走 `windows_unit_path()`，从结构上杜绝不一致；
+    ///   2. 这里直接断言这个函数产出的形状，防止有人改函数内部实现写出双斜杠。
+    #[test]
+    fn windows_backfill_path_matches_unit_path() {
+        let path = windows_unit_path('C');
+        // 单反斜杠的 `C:\Windows`，不是 `C:\\Windows`
+        assert_eq!(path, "C:\\Windows");
+        assert_eq!(path.matches('\\').count(), 1);
+
+        // 前端的归一化是「反斜杠统一成斜杠再小写」，这里顺带确认归一化后形状稳定
+        assert_eq!(path.replace('\\', "/").to_lowercase(), "c:/windows");
     }
 
     /// AppData 下的临时目录归「清垃圾」管，深度清理不能重复报一遍。
@@ -2948,16 +3118,25 @@ mod tests {
         let apps = AppRoots::from_index(&super::super::app_index::AppIndex::load());
         let root = "C:\\";
         let scanned = std::sync::atomic::AtomicU64::new(0);
+        // 分段计时：先单独量 Windows 体积统计，再量其余遍历
+        let win_t = std::time::Instant::now();
+        let (wsize, wcount, _) = windows_volume_estimate(Path::new("C:\\Windows"));
+        let win_ms = win_t.elapsed().as_millis();
+
         let t0 = std::time::Instant::now();
         let par = walk_dir_units(Path::new(root), root, 0, &apps, 'C', &scanned);
         let ms = t0.elapsed().as_millis();
         println!(
-            "DIAG depth={} units={} files={} elapsed={}ms",
+            "DIAG depth={} units={} files={} walk_elapsed={}ms win_estimate={}ms({}files) total={}ms",
             UNIT_FORK_DEPTH,
             par.aggregates.len(),
             scanned.load(AtomicOrdering::Relaxed),
-            ms
+            ms,
+            win_ms,
+            wcount,
+            ms + win_ms
         );
+        let _ = wsize;
     }
 
     /// 并行遍历与单线程遍历必须产出完全一致的单元。
@@ -3085,7 +3264,13 @@ mod tests {
                 if per_file {
                     accumulate_loose_file(agg, &segs, md.len(), modified, &entry.path());
                 } else {
-                    accumulate_walkdir_file(agg, dir_unit.as_ref(), md.len(), modified, &entry.path());
+                    // 与生产代码同一口径：只传扩展名，不传整条路径。
+                    let file_name = entry.file_name();
+                    let extension = file_name
+                        .to_str()
+                        .and_then(|name| name.rsplit_once('.'))
+                        .map(|(_, ext)| ext);
+                    accumulate_walkdir_file(agg, dir_unit.as_ref(), md.len(), modified, extension);
                 }
             }
         }

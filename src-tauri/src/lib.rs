@@ -9,6 +9,7 @@ mod commands;
 mod data_dir;
 mod disk_health;
 mod logger;
+mod logging;
 mod mover;
 mod runtime;
 mod scanner;
@@ -65,8 +66,10 @@ fn fit_main_window_to_work_area(app: &tauri::App) {
 /// 应用程序入口点
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // 初始化日志
-    env_logger::init();
+    // 初始化日志：stderr + 数据目录 logs/app.log
+    // 【为什么不用 env_logger::init()】打包后是 windows 子系统、没有控制台，
+    // stderr 无处可去，日志会全部丢失，真机上出问题什么都看不到。
+    logging::init_logging();
 
     // 单实例协作必须放在建窗之前。
     //

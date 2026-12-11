@@ -309,6 +309,7 @@
     "unitDetailPath": "位置",
     "unitDetailSize": "大小",
     "unitDetailExtensions": "主要类型",
+    "unitSizeComputing": "正在计算体积…",
     "moveRiskyWarning": "其中 {{count}} 项是别的软件要用的运行环境或驱动（Python、WebView2、运行库这类）。搬走之后，依赖它们的软件可能起不来。确定要搬吗？",
     "unitsDeleted": "删掉了 {{count}} 项",
     "hideRisky": "只看能放心删的",
