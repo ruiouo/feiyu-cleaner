@@ -10,6 +10,7 @@ This software is developed and maintained independently; earlier release history
 - The "Windows system" item in Deep clean no longer makes you wait: the list appears right after the scan, this item shows "Calculating size…" first, and the real size fills in a few seconds later instead of blocking for that dozen-plus seconds.
 - Smoother scanning: the backend reports progress every 0.2 seconds, and the page used to redraw on every report — with a long list that actually slowed the scan. It now batches those redraws; the number still ticks and the scan is faster.
 - When a scan is slow, it now tells you how to make it faster: if a scan takes over a minute, a hint appears at the top of the results saying "reopening as admin is much faster", and one click reopens with that right. It is not a popup and does not interrupt you; it shows once per session and can be dismissed.
+- Scanning the C drive as administrator is now several times faster: it used to take two minutes and now finishes in seconds. The time it reports is fixed too — it used to say "3s" for a scan that really ran two minutes.
 
 ## v2.47.0
 
