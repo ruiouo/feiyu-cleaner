@@ -4,6 +4,10 @@ English version. See [中文](CHANGELOG-zh.md).
 
 This software is developed and maintained independently; earlier release history is no longer listed.
 
+## v2.48.1
+
+- Fixed an admin-mode scan that occasionally spun forever without producing a result: it used to wait indefinitely while opening the disk. It now reports "scan failed, try again later" instead of leaving the window spinning.
+
 ## v2.48.0
 
 - You can finally see the scan working: it used to be one faint line of tiny text with a number too small to notice, easy to mistake for a freeze. The "files looked at so far" count now sits big and bold in the middle, ticking away, with a moving stripe below it — obviously not stuck.
