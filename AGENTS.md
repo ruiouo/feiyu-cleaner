@@ -15,7 +15,8 @@ Never retry because of garbled console output.
 - 项目目录 `E:\03_Projects\ai\game1` 带低完整性标签：复制进去的安装包/可执行文件会继承它，运行时写不进 `%LOCALAPPDATA%` 且不报错。测安装或跑打包产物时先放到 `Downloads` 或 `E:\` 根目录，不要在项目目录里直接运行。
 - **同一标签也会让单元测试假失败**：`cargo test` 把测试程序编进 `target\` 下，继承低完整性；低完整性进程写不进中完整性的 Temp 目录，于是所有「要建临时目录」的测试都报「拒绝访问」，看起来像几十个测试挂了，其实一行代码都没错。跑后端测试统一用 `scripts/test-backend.cmd`（它把构建目录指到系统 Temp 下、不带标签的地方），不要在项目目录里直接 `cargo test`。
 - 在 Git Bash 中调用 Windows 原生命令时，注意参数会被路径转换吃掉（例如 `taskkill //F` 看似执行实则无效）；结束进程、查进程等操作改用 PowerShell 的 `Get-Process` / `Stop-Process`。
-- 装新版本前先确认旧实例已关闭：管理员权限启动的实例会锁住主 exe，静默安装看似成功，实际只更新了卸载程序、主 exe 仍是旧版；本会话无权限结束的实例要请用户手动关闭。
+- 装新版本前先确认旧实例已关闭：管理员权限启动的实例会锁住主 exe，静默安装看似成功，实际只更新了卸载程序、主 exe 仍是旧版；本会话无权限结束的实例要请用户手动关闭。装完再核对主 exe 的构建时间（或看日志里有没有新版本才有的字段），别让用户拿旧版测。
+- 不要抢用户的屏幕：不提权弹 UAC、不切前台窗口、不截屏，用户常在你干活的时候打游戏；要看界面就改用读日志或读无障碍树这类后台方式。
 If output contains unreadable characters, inspect the exit code first.
 
 ## 1. 基本原则
@@ -35,6 +36,7 @@ If output contains unreadable characters, inspect the exit code first.
 - 保持现有代码风格（命名 / 格式 / 结构）
 - 不随意引入新依赖
 - 不做“顺手优化”
+- 优化判定 / 过滤 / 映射这类逻辑时，先写一条锁定现有输出的等价性测试，再用真实数据对比新旧结果：跑快了但结果变了，比慢严重得多
 - 浮层（下拉 / 弹窗）统一用 createPortal 挂到 document.body 并改为 fixed 定位，不要只靠 z-index 硬顶：卡片上的 backdrop-filter 会创建层叠上下文，z-index 只在卡片内部生效，菜单会被后面的卡片盖住
 - 写文件用文件编辑工具，不要用 Python 脚本写入（反斜杠等转义会被解释，容易把内容改坏）
 - 界面文案的 i18next 插值必须写双花括号 `{{count}}` / `{{path}}`；单花括号不会被替换，会原样显示给用户，四种语言要同步改
@@ -182,6 +184,7 @@ If output contains unreadable characters, inspect the exit code first.
 - commit message 简洁说明变更内容
 - 不提交无关文件
 - 提交信息默认英文
+- 推送 GitHub 时 `.github/workflows/` 下的文件会因授权缺 `workflow` 权限被拒；不要另开分支绕过（会在远端留下分叉的合并提交，之后推送得先 rebase），文件留在本地，等用户补上权限再推
 
 ---
 

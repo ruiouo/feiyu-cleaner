@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::os::windows::fs::{FileExt, OpenOptionsExt};
 use std::sync::mpsc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use winapi::shared::minwindef::{BOOL, DWORD, LPVOID};
 use winapi::shared::ntdef::HANDLE;
@@ -56,6 +56,24 @@ const PROGRESS_RECORD_STEP: u64 = 100_000;
 
 /// 扫描被用户取消时返回的固定文案，命令层靠它区分「取消」和「真失败」。
 const CANCELLED_MESSAGE: &str = "扫描已取消";
+
+/// 打开 NTFS 卷句柄最多等多久。
+///
+/// 【为什么要这个超时】
+/// `\\.\C:` 是独占语义的设备句柄：只要有别的进程正拿着它做原始 IO（另一个管理员
+/// 实例、备份/杀毒在扫盘、NTFS 自己在修复），`CreateFile` 就会一直等下去，**没有
+/// 内置超时**。实测见过整盘扫描停在「开始扫描磁盘单元」之后五分钟不动、CPU 与 IO
+/// 全为 0 —— 就是卡在这一步，界面永远不会给出任何结果。
+///
+/// 与其无限等，不如超时报错：用户至少能看到「扫描失败，稍后重试」，
+/// 而不是一个转圈但永远不动的窗口。
+const VOLUME_OPEN_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// 读盘时允许的最长「毫无进展」时间。
+///
+/// 单块 16MB 在机械盘上最慢也就一两秒；如果某次 `seek_read` 超过这个时间还没返回，
+/// 基本可以断定那块 IO 已经僵住（设备被拔、扇区一直重试、控制器挂了）。
+const READ_STALL_TIMEOUT: Duration = Duration::from_secs(60);
 /// 顺序扫描标志：告诉系统这批读取是连续向前的，让它提前预读后续数据。
 ///
 /// 不加这个标志时，每次 seek_read 都要等上一块读完才发下一个请求，
@@ -278,16 +296,66 @@ pub fn is_ntfs(drive_letter: char) -> bool {
         .eq_ignore_ascii_case("NTFS")
 }
 
+/// 在独立线程里打开 NTFS 卷句柄，最多等 `timeout`。
+///
+/// 【为什么把这个动作挪到线程里】
+/// 打不开时它会阻塞而不是立刻报错：另一个进程正拿着同一个卷做原始 IO（另一个
+/// 管理员实例、备份或杀毒在扫盘、NTFS 自己在修）时，`CreateFile` 就一直等。
+/// 没有内置超时，调用线程也就永远停住 —— 界面表现为「开始扫描」之后长时间没有任何
+/// 反应，日志一行都不写。
+///
+/// 放到独立线程后，主线程这边 `recv_timeout` 到点就能脱身，把「扫描失败」如实报给
+/// 用户，而不是让他对着一个转圈的窗口猜。
+///
+/// 超时后那个线程还在后台等句柄，这里不强杀它 —— 它没有持有任何我们的数据，
+/// 等系统最终返回时会自行退出；提前放弃只是让调用方能继续走下一步。
+fn open_volume_with_timeout(
+    volume_path: &str,
+    drive_letter: char,
+    timeout: Duration,
+) -> Result<fs::File, String> {
+    let path_for_thread = volume_path.to_string();
+    let (tx, rx) = mpsc::channel::<Result<fs::File, String>>();
+
+    std::thread::Builder::new()
+        .name("mft-volume-open".to_string())
+        .spawn(move || {
+            let result = fs::OpenOptions::new()
+                .read(true)
+                .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE) as u32)
+                // $MFT 是按 run 顺序整段读的，交给系统预读能把磁盘的并发能力用起来
+                .custom_flags(FILE_FLAG_SEQUENTIAL_SCAN)
+                .open(&path_for_thread)
+                .map_err(|error| format!("打开 NTFS 卷失败: {}", error));
+            // 接收端已经超时走掉时，发送会失败，这是正常情况，忽略即可
+            let _ = tx.send(result);
+        })
+        .map_err(|error| format!("创建卷读取线程失败: {}", error))?;
+
+    match rx.recv_timeout(timeout) {
+        Ok(Ok(volume)) => Ok(volume),
+        Ok(Err(message)) => Err(message),
+        Err(mpsc::RecvTimeoutError::Timeout) => Err(format!(
+            "打开 {}: 盘卷超时（{} 秒）。可能有别的程序正独占着磁盘，稍后重试，或用普通权限扫描",
+            drive_letter,
+            timeout.as_secs()
+        )),
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            Err("打开 NTFS 卷失败: 读取线程意外退出".to_string())
+        }
+    }
+}
+
 impl NtfsFileMetadataReader {
     pub fn open(drive_letter: char) -> Result<Self, String> {
         let volume_path = format!("\\\\.\\{}:", drive_letter);
-        let volume = fs::OpenOptions::new()
-            .read(true)
-            .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE) as u32)
-            // $MFT 是按 run 顺序整段读的，交给系统预读能把磁盘的并发能力用起来
-            .custom_flags(FILE_FLAG_SEQUENTIAL_SCAN)
-            .open(&volume_path)
-            .map_err(|error| format!("打开 NTFS 卷失败: {}", error))?;
+        // 【为什么要在独立线程里打开，再等一个有上限的结果】
+        // `CreateFile("\\\\.\\C:")` 是同步阻塞调用，自身没有超时。别的进程正拿着
+        // 卷句柄做原始 IO 时它会一直等，调用线程也就永远停在那里 —— 表现出来就是
+        // 整个扫描卡在「开始扫描磁盘单元」之后，没有任何日志、CPU 和 IO 全为 0。
+        // 把打开动作丢到另一个线程，主线程最多等 VOLUME_OPEN_TIMEOUT：超时就报错返回，
+        // 用户看到的是「扫描失败」而不是一个永远转圈的窗口。
+        let volume = open_volume_with_timeout(&volume_path, drive_letter, VOLUME_OPEN_TIMEOUT)?;
 
         let mut boot_sector = [0u8; 512];
         volume
@@ -418,7 +486,20 @@ impl NtfsFileMetadataReader {
                     self.volume
                         .seek_read(&mut buffer[..chunk.len], chunk.offset)
                         .map_err(|error| format!("读取 $MFT data run 失败: {}", error))?;
-                    io_nanos += read_started.elapsed().as_nanos();
+                    let read_elapsed = read_started.elapsed();
+                    io_nanos += read_elapsed.as_nanos();
+                    // 【单块读得太久就记下来】
+                    // `seek_read` 是阻塞的，中途没法打断；但哪一块慢、慢了多久，
+                    // 只能靠这块记下来。真出现整盘卡死时，日志里这一行会直接告诉我们
+                    // 「卡在第 N 块、已耗时 X 秒」，不用再去猜是句柄、NTFS 还是驱动的问题。
+                    if read_elapsed > READ_STALL_TIMEOUT {
+                        log::warn!(
+                            "读取 $MFT 单块耗时 {:.1}s（偏移 {}，长度 {}），已超过告警阈值",
+                            read_elapsed.as_secs_f64(),
+                            chunk.offset,
+                            chunk.len
+                        );
+                    }
 
                     // 解析线程已退出（取消）就别再读了
                     if ready_tx.send((buffer, chunk)).is_err() {

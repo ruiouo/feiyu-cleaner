@@ -1306,7 +1306,17 @@ fn scan_drive_via_mft(
         started,
     );
 
+    // 【日志要在打开卷之前写】
+    // 打开 `\\.\C:` 这一步在没有别的程序抢卷时是毫秒级，被抢时会一直等。
+    // 如果只在打开成功后才记日志，一旦它卡住，日志里就只有「开始扫描」一行，
+    // 分不清是卡在打开、读表还是后面的判定。先把「马上要打开」记下来，
+    // 卡住时日志就停在这里，一眼能看出卡在哪个动作。
+    log::info!(
+        "[DiskUnits] {} 盘开始打开 NTFS 卷句柄（管理员路径）",
+        drive_letter
+    );
     let reader = mft_core::NtfsFileMetadataReader::open(drive_letter)?;
+    log::info!("[DiskUnits] {} 盘卷句柄已打开，开始读主文件表", drive_letter);
     let (records, stats) = reader.read_all_records(&|processed| {
         // 【这里不能再做 `processed % PROGRESS_STEP == 0` 的过滤】
         // 内层 `mft_core` 已经限流过了：它累计「已发出的记录条数」，每涨够
