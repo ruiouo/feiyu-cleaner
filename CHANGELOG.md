@@ -7,6 +7,7 @@ This software is developed and maintained independently; earlier release history
 ## v2.48.1
 
 - Fixed an admin-mode scan that occasionally spun forever without producing a result: it used to wait indefinitely while opening the disk. It now reports "scan failed, try again later" instead of leaving the window spinning.
+- The support window now has a GitHub entry. If this little tool helped you, a free star there helps other people find it.
 
 ## v2.48.0
 

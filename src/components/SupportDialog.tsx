@@ -14,7 +14,11 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { Star, X } from 'lucide-react';
+import { openUrl } from '@tauri-apps/plugin-opener';
+
+/** 项目仓库地址。和「关于」页用的是同一个，改地址只需要改这两处。 */
+const GITHUB_REPO_URL = 'https://github.com/ruiouo/feiyu-cleaner';
 
 type PayTab = 'wechat' | 'alipay';
 
@@ -119,6 +123,24 @@ export function SupportDialog({ onClose }: { onClose: () => void }) {
           {/* 二维码下面只留免责说明。原来那句邀请已经移到标题下面了，
               同一句话在这儿再说一遍是重复。 */}
           <p className="mt-4 fs-xs leading-relaxed text-[var(--text-faint)] support-note">{t('support.desc2')}</p>
+
+          {/* 不花钱的支持：去仓库点个 star。
+              【为什么放在打赏窗口里】进到这里的人已经愿意帮忙了，顺手告诉他还有一个
+              零成本的帮忙方式；不想点的人划过去就行，没有打断任何操作。
+              用按钮而不是纯文字链接：这是一个明确的动作，点完会直接跳浏览器。 */}
+          <div className="mt-4 flex flex-col items-center gap-2 border-t border-[var(--border-default)] pt-4">
+            <p className="fs-xs leading-relaxed text-[var(--text-muted)] text-center">
+              {t('support.starHint')}
+            </p>
+            <button
+              type="button"
+              onClick={() => void openUrl(GITHUB_REPO_URL)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--bg-hover)] px-3 py-1.5 fs-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--brand-green)]"
+            >
+              <Star className="h-3.5 w-3.5" />
+              {t('support.starAction')}
+            </button>
+          </div>
         </div>
       </div>
     </div>,

@@ -20,7 +20,9 @@
     "alipay": "Alipay",
     "imageAlt": "{{name}} payment QR code",
     "desc": "If Feiyu Cleaner has helped you, you are welcome to buy me a bottle of something nice through the option below",
-    "desc2": "Donations are entirely voluntary and unlock nothing — every feature is free whether you donate or not. Thank you for your support!"
+    "desc2": "Donations are entirely voluntary and unlock nothing — every feature is free whether you donate or not. Thank you for your support!",
+    "starHint": "If this little tool helped you, a free star on GitHub goes a long way in helping others find it.",
+    "starAction": "Star it on GitHub"
   },
   "open": "Open",
   "retry": "Retry",
