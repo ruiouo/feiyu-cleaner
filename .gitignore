@@ -97,3 +97,6 @@ release.ps1
 # 调试时截的界面图，不属于项目
 .dsh-pilot
 .github/workflows/
+
+# 开发笔记（含本机路径，不进公开仓库）
+AGENTS.md

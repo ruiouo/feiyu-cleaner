@@ -222,7 +222,7 @@ const SKIP_PREFIXES: &[&[&str]] = &[
 /// 「纯容器」目录：本身是抽屉，抽屉里的东西才是用户要删的单元。
 ///
 /// 用户目录（Documents / Downloads）和游戏平台库（steamapps / common）都是这个形状：
-/// 把 `\Users\Acer\Documents` 整块报给用户没有意义，`...\Documents\某个项目` 才有意义。
+/// 把 `\Users\TestUser\Documents` 整块报给用户没有意义，`...\Documents\某个项目` 才有意义。
 const CONTAINER_DIRS: &[&str] = &[
     // 用户目录里的分类抽屉
     "documents",
@@ -543,7 +543,7 @@ fn unit_root_decision_with(segments: &[String], apps: Option<&AppRoots>) -> Root
         return program_tree_decision(segments, apps);
     }
 
-    // 用户目录要比其他盘符根多钻一层：`\Users\Acer` 是一个人的全部资料，不能整块删。
+    // 用户目录要比其他盘符根多钻一层：`\Users\TestUser` 是一个人的全部资料，不能整块删。
     let anchor = if first.eq_ignore_ascii_case("users") { 2 } else { 1 };
     if segments.len() <= anchor {
         return RootDecision::NotRoot;
@@ -663,8 +663,8 @@ fn passes_size_threshold(path: &str, size: u64, kind: UnitKind) -> bool {
 
 /// 这个路径是不是落在「用户自己整理资料」的那六个文件夹里。
 ///
-/// 只认 `\Users\<名>\<六个之一>\...` 这个形状：`C:\Users\Acer\Documents\作业`
-/// 算，`C:\Users\Acer\AppData\Local\腾讯` 不算 —— 后者是软件私有数据，
+/// 只认 `\Users\<名>\<六个之一>\...` 这个形状：`C:\Users\TestUser\Documents\作业`
+/// 算，`C:\Users\TestUser\AppData\Local\腾讯` 不算 —— 后者是软件私有数据，
 /// 门槛一降就是几百条碎片。
 fn is_under_personal_dir(path: &str) -> bool {
     let normalized = path.replace('/', "\\").to_ascii_lowercase();
@@ -1198,7 +1198,7 @@ fn link_unit(path: String, name: String, target: String) -> DiskUnit {
     }
 }
 
-/// 路径是不是「正好是某个个人目录本身」（`\Users\Acer\Desktop`）。
+/// 路径是不是「正好是某个个人目录本身」（`\Users\TestUser\Desktop`）。
 ///
 /// 用来救那些贴在个人目录根下的散文件：目录自己不是单元，文件又不属于任何
 /// 子目录单元，两条路都不认领就被丢了。
@@ -1227,7 +1227,7 @@ fn is_personal_dir_root_path<S: AsRef<str>>(segments: &[S]) -> bool {
 /// 不值得单独列出来的散文件扩展名。
 ///
 /// 【为什么桌面和下载里会有几十条 0MB 的东西】
-/// 实测 `C:\Users\Acer\Desktop` 根下有 23 个文件，其中 18 个是 `.lnk` 快捷方式；
+/// 实测 `C:\Users\TestUser\Desktop` 根下有 23 个文件，其中 18 个是 `.lnk` 快捷方式；
 /// 六个个人目录各有一个 `desktop.ini`（资源管理器自己写的，隐藏 + 系统属性）。
 /// 这些都不是用户要清的「文件」，全列出来只会把真正的大安装包淹没。
 ///
@@ -2149,7 +2149,7 @@ impl DiskUnitsPartial {
 /// 前几层把子目录交给 rayon 分叉，再深就退回单线程。
 ///
 /// 【为什么是 5，不是 3 也不是 6】
-/// 3 太浅：`C:\Users\Acer\Documents` 在 depth 2，它有 94 个子目录本该并行，
+/// 3 太浅：`C:\Users\TestUser\Documents` 在 depth 2，它有 94 个子目录本该并行，
 /// 但 `depth < 3` 意味着它分叉出的子目录进到 depth 3 就不再生 —— 94 个分支
 /// 全部退化成单线程爬完，实测单这一棵就 81 秒。AppData 同理（depth 3，35 秒）。
 /// 5 刚好够到这两棵大树的内部再分一轮，把「一条链吃掉全部开销」摊平。
@@ -2769,7 +2769,7 @@ mod tests {
             // 9: Users 根 → 不是单元
             dir_node(30, "Users", Some(0), big),
             // 10: 用户名 → 不是单元
-            dir_node(31, "Acer", Some(9), big),
+            dir_node(31, "TestUser", Some(9), big),
             // 11: 个人目录本身 → 不是单元（它是抽屉）
             dir_node(32, "Documents", Some(10), big),
             // 12: 个人目录下的项目 → UserData 单元
@@ -2824,7 +2824,7 @@ mod tests {
                 (1, UnitKind::System),      // Windows
                 (4, UnitKind::Program),     // Program Files\PlainApp（注册表登记）
                 (7, UnitKind::Program),     // Program Files\Tencent\WeGame（注册表登记）
-                (12, UnitKind::UserData),   // Users\Acer\Documents\SomeProject
+                (12, UnitKind::UserData),   // Users\TestUser\Documents\SomeProject
                 (13, UnitKind::UserData),   // SmallProject（6MB 过个人门槛）
                 (16, UnitKind::UserData),   // AppData\Local\SomeApp
                 (19, UnitKind::Game),       // Games\MyGame
@@ -2868,11 +2868,11 @@ mod tests {
     fn skip_prefix_directories_produce_no_units() {
         // Temp 归「清垃圾」管：整棵子树不产出任何单元
         assert_eq!(
-            unit_root_decision(&segments(&["Users", "Acer", "AppData", "Local", "Temp"])),
+            unit_root_decision(&segments(&["Users", "TestUser", "AppData", "Local", "Temp"])),
             RootDecision::Skip
         );
         assert_eq!(
-            unit_root_decision(&segments(&["Users", "Acer", "AppData", "Local", "Temp", "x"])),
+            unit_root_decision(&segments(&["Users", "TestUser", "AppData", "Local", "Temp", "x"])),
             RootDecision::Skip
         );
         // 任意用户、任意 AppData 分支（Local / Roaming / LocalLow）都算
@@ -2955,22 +2955,22 @@ mod tests {
     #[test]
     fn appdata_temp_is_skipped_but_other_appdata_software_remains() {
         assert_eq!(
-            unit_root_decision(&segments(&["Users", "Acer", "AppData", "Local", "Temp"])),
+            unit_root_decision(&segments(&["Users", "TestUser", "AppData", "Local", "Temp"])),
             RootDecision::Skip
         );
         // Temp 里面的子目录也一起跳，否则会冒出「Temp\chrome_profile」这种单元
         assert_eq!(
             unit_root_decision(&segments(&[
-                "Users", "Acer", "AppData", "Local", "Temp", "ChromeProfile"
+                "Users", "TestUser", "AppData", "Local", "Temp", "ChromeProfile"
             ])),
             RootDecision::Skip
         );
         assert_eq!(
-            unit_root_decision(&segments(&["Users", "Acer", "AppData", "Roaming", "Temp"])),
+            unit_root_decision(&segments(&["Users", "TestUser", "AppData", "Roaming", "Temp"])),
             RootDecision::Skip
         );
         assert_eq!(
-            unit_root_decision(&segments(&["Users", "Acer", "AppData", "Local", "SomeApp"])),
+            unit_root_decision(&segments(&["Users", "TestUser", "AppData", "Local", "SomeApp"])),
             RootDecision::Root(UnitKind::UserData)
         );
         // 盘符根下用户自建的 Temp 不在规则里，它是正常目录
@@ -3019,15 +3019,15 @@ mod tests {
     #[test]
     fn user_profile_drills_down_to_project_folders() {
         assert_eq!(
-            unit_root_decision(&segments(&["Users", "Acer"])),
+            unit_root_decision(&segments(&["Users", "TestUser"])),
             RootDecision::NotRoot
         );
         assert_eq!(
-            unit_root_decision(&segments(&["Users", "Acer", "Documents"])),
+            unit_root_decision(&segments(&["Users", "TestUser", "Documents"])),
             RootDecision::NotRoot
         );
         assert_eq!(
-            unit_root_decision(&segments(&["Users", "Acer", "Documents", "SomeProject"])),
+            unit_root_decision(&segments(&["Users", "TestUser", "Documents", "SomeProject"])),
             RootDecision::Root(UnitKind::UserData)
         );
     }
@@ -3048,7 +3048,7 @@ mod tests {
         );
         // 真实用户目录不受影响
         assert_eq!(
-            unit_root_decision(&segments(&["Users", "Acer", "Pictures", "Nitro"])),
+            unit_root_decision(&segments(&["Users", "TestUser", "Pictures", "Nitro"])),
             RootDecision::Root(UnitKind::UserData)
         );
     }
@@ -3061,9 +3061,9 @@ mod tests {
     #[test]
     fn dependency_tree_links_are_not_reported_as_moved() {
         for path in [
-            "C:\\Users\\Acer\\.dsh\\profiles\\node_modules__stale-2026-11-07\\@babel\\runtime",
-            "C:\\Users\\Acer\\.dsh\\profiles\\desktop\\node_modules\\@anthropic-ai\\sdk",
-            "C:\\Users\\Acer\\Downloads\\dsh-free-search-master\\node_modules\\@aws-sdk\\client-s3",
+            "C:\\Users\\TestUser\\.dsh\\profiles\\node_modules__stale-2026-11-07\\@babel\\runtime",
+            "C:\\Users\\TestUser\\.dsh\\profiles\\desktop\\node_modules\\@anthropic-ai\\sdk",
+            "C:\\Users\\TestUser\\Downloads\\dsh-free-search-master\\node_modules\\@aws-sdk\\client-s3",
             "C:\\proj\\app\\NODE_MODULES\\pkg",
             "C:\\proj\\app\\bower_components\\lib",
         ] {
@@ -3075,8 +3075,8 @@ mod tests {
         }
         // 真正要报出来的那些不能被误伤
         for path in [
-            "C:\\Users\\Acer\\Documents\\Tencent Files",
-            "C:\\Users\\Acer\\Documents\\WeChat Files",
+            "C:\\Users\\TestUser\\Documents\\Tencent Files",
+            "C:\\Users\\TestUser\\Documents\\WeChat Files",
             "C:\\Program Files (x86)\\ByteDance\\douyin",
             "C:\\Program Files\\Cisco Packet Tracer 8.2.0",
         ] {
@@ -3120,7 +3120,7 @@ mod tests {
     #[test]
     fn personal_folders_relax_the_threshold_but_appdata_does_not() {        // 用户自己整理的六个位置：5MB 就算数
         for dir in ["Documents", "Desktop", "Downloads", "Pictures", "Videos", "Music"] {
-            let path = format!("C:\\Users\\Acer\\{}\\作业", dir);
+            let path = format!("C:\\Users\\TestUser\\{}\\作业", dir);
             assert!(
                 passes_size_threshold(&path, 6 * 1024 * 1024, UnitKind::UserData),
                 "{} 里的 6MB 目录应该能列出来",
@@ -3134,25 +3134,25 @@ mod tests {
         }
         // AppData 是软件私有数据，不享受低门槛
         assert!(!passes_size_threshold(
-            "C:\\Users\\Acer\\AppData\\Local\\SomeApp",
+            "C:\\Users\\TestUser\\AppData\\Local\\SomeApp",
             6 * 1024 * 1024,
             UnitKind::UserData
         ));
         // 软件和游戏一律 200MB，和路径无关
         assert!(!passes_size_threshold(
-            "C:\\Users\\Acer\\Documents\\Something",
+            "C:\\Users\\TestUser\\Documents\\Something",
             6 * 1024 * 1024,
             UnitKind::Program
         ));
         // 别的盘上同样成立：不是只有 C 盘才认
         assert!(passes_size_threshold(
-            "D:\\Users\\Acer\\Documents\\作业",
+            "D:\\Users\\TestUser\\Documents\\作业",
             6 * 1024 * 1024,
             UnitKind::UserData
         ));
         // 名字像但不是那六个位置（例如 Downloads 的兄弟目录）不算
         assert!(!passes_size_threshold(
-            "C:\\Users\\Acer\\Downloads2\\x",
+            "C:\\Users\\TestUser\\Downloads2\\x",
             6 * 1024 * 1024,
             UnitKind::UserData
         ));
@@ -3175,13 +3175,13 @@ mod tests {
         }
         // MFT：AppData 下不是个人目录；大小写不敏感
         assert!(!is_under_personal_dir_segments(&["users", "acer", "AppData", "Local"]));
-        assert!(is_under_personal_dir_segments(&["USERS", "Acer", "DOCUMENTS", "x"]));
+        assert!(is_under_personal_dir_segments(&["USERS", "TestUser", "DOCUMENTS", "x"]));
         // 段数不够（没有第三段）不能崩，也不能误判为 true
         assert!(!is_under_personal_dir_segments(&["users", "acer"]));
 
         // 普通模式完整路径：同一类目录，判定结果必须和上面一致
-        assert!(is_under_personal_dir("C:\\Users\\Acer\\Documents\\作业"));
-        assert!(!is_under_personal_dir("C:\\Users\\Acer\\AppData\\Local\\腾讯"));
+        assert!(is_under_personal_dir("C:\\Users\\TestUser\\Documents\\作业"));
+        assert!(!is_under_personal_dir("C:\\Users\\TestUser\\AppData\\Local\\腾讯"));
     }
 
     /// 注册表登记了三层布局里的软件目录时，要切到那一层，而不是只认第二层。
@@ -3241,20 +3241,20 @@ mod tests {
     /// `AppData\Local\Programs` 这个抽屉本身不是单元，里面每个软件目录才是。
     fn appdata_local_programs_drills_down_to_each_app() {
         assert_eq!(
-            unit_root_decision(&segments(&["Users", "Acer", "AppData", "Local", "Programs"])),
+            unit_root_decision(&segments(&["Users", "TestUser", "AppData", "Local", "Programs"])),
             RootDecision::NotRoot
         );
         // Windows 把这个抽屉专门留给按装即用的软件，里面装的就是程序而不是用户资料
         assert_eq!(
             unit_root_decision(&segments(&[
-                "Users", "Acer", "AppData", "Local", "Programs", "SomeApp"
+                "Users", "TestUser", "AppData", "Local", "Programs", "SomeApp"
             ])),
             RootDecision::Root(UnitKind::Program)
         );
         // 其他 AppData 子目录仍然按用户资料处理，不能一律当软件
         assert_eq!(
             unit_root_decision(&segments(&[
-                "Users", "Acer", "AppData", "Roaming", "SomeApp"
+                "Users", "TestUser", "AppData", "Roaming", "SomeApp"
             ])),
             RootDecision::Root(UnitKind::UserData)
         );
@@ -3278,7 +3278,7 @@ mod tests {
         ]);
         assert_eq!(
             unit_root_decision_with(
-                &segments(&["Users", "Acer", "AppData", "Local", "Programs", "DeepSeek Harness"]),
+                &segments(&["Users", "TestUser", "AppData", "Local", "Programs", "DeepSeek Harness"]),
                 Some(&apps)
             ),
             RootDecision::Root(UnitKind::Program)
@@ -3286,7 +3286,7 @@ mod tests {
         // 没登记的兄弟目录在 Programs 抽屉下同样算程序（Windows 把这个抽屉专门留给软件）
         assert_eq!(
             unit_root_decision_with(
-                &segments(&["Users", "Acer", "AppData", "Local", "Programs", "SomeApp"]),
+                &segments(&["Users", "TestUser", "AppData", "Local", "Programs", "SomeApp"]),
                 Some(&apps)
             ),
             RootDecision::Root(UnitKind::Program)
@@ -3294,7 +3294,7 @@ mod tests {
         // 别的 AppData 子目录没有登记，仍然按用户资料处理
         assert_eq!(
             unit_root_decision_with(
-                &segments(&["Users", "Acer", "AppData", "Roaming", "SomeApp"]),
+                &segments(&["Users", "TestUser", "AppData", "Roaming", "SomeApp"]),
                 Some(&apps)
             ),
             RootDecision::Root(UnitKind::UserData)
@@ -3446,13 +3446,13 @@ mod tests {
         // 散文件路径等于没被严格层覆盖 —— 所以 real 层那个 635 vs 634 差一根查不到
         // 到底是「云占位口径」还是「并行 merge 丢键」。这里自己造一个非云占位散文件，
         // 让两条路径都必须把它收成 loose_file 单元，谁丢谁错，一目了然。
-        std::fs::create_dir_all(base.join("Users/Acer/Desktop")).unwrap();
+        std::fs::create_dir_all(base.join("Users/TestUser/Desktop")).unwrap();
         // 造不同扩展名、不同大小的文件，让单元判定（含类型占比）真正跑起来
         for (rel, size) in [
             ("a/one.png", 3000usize), ("a/b/two.jpg", 5000),
             ("a/b/c/three.docx", 8000), ("d/x.exe", 6000),
             ("d/y.dll", 4000), ("e/f/z.mp4", 12000), ("e/f/w.txt", 100),
-            ("Users/Acer/Desktop/我的书.pdf", 9000),
+            ("Users/TestUser/Desktop/我的书.pdf", 9000),
         ] {
             let mut f = std::fs::File::create(base.join(rel)).unwrap();
             f.write_all(&vec![b'x'; size]).unwrap();
@@ -3532,7 +3532,7 @@ mod tests {
                 let Ok(md) = entry.metadata() else { continue };
                 // 云占位文件（OneDrive / 云盘「仅在线」）必须跳过：生产代码在
                 // walk_dir_units 里就是这样过滤的。参考实现原先漏了这一步，
-                // 于是把 `C:\Users\Acer\OneDrive\OneDrive 入门.pdf` 收成单元，
+                // 于是把 `C:\Users\TestUser\OneDrive\OneDrive 入门.pdf` 收成单元，
                 // 比生产实现多出 1 条（635 vs 634）。这是参考实现的缺陷，
                 // 不是按目录优化引入的问题。补上后两条路径口径一致。
                 if crate::scanner::big_files::has_cloud_placeholder_attributes(

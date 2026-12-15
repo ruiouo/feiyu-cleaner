@@ -67,8 +67,8 @@ pub fn normalize_drive_letter(value: &str) -> Result<String, String> {
 /// 算出某个源文件搬过去之后落在哪里。
 ///
 /// 规则：`<目标盘>\肥鱼搬家\<源盘符>\<原相对路径>`。
-/// 例如 `C:\Users\Acer\Documents\报告.docx` 搬到 D 盘后是
-/// `D:\肥鱼搬家\C\Users\Acer\Documents\报告.docx`。
+/// 例如 `C:\Users\TestUser\Documents\报告.docx` 搬到 D 盘后是
+/// `D:\肥鱼搬家\C\Users\TestUser\Documents\报告.docx`。
 pub fn target_path_for(source: &Path, target_drive: &str) -> Result<PathBuf, String> {
     let drive = normalize_drive_letter(target_drive)?;
 
@@ -113,11 +113,11 @@ mod tests {
 
     #[test]
     fn target_path_keeps_source_structure() {
-        let source = Path::new("C:\\Users\\Acer\\Documents\\报告.docx");
+        let source = Path::new("C:\\Users\\TestUser\\Documents\\报告.docx");
         let target = target_path_for(source, "D:").unwrap();
         assert_eq!(
             target.to_string_lossy(),
-            "D:\\肥鱼搬家\\C\\Users\\Acer\\Documents\\报告.docx"
+            "D:\\肥鱼搬家\\C\\Users\\TestUser\\Documents\\报告.docx"
         );
     }
 

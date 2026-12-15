@@ -879,7 +879,7 @@ export function MovePanel({
      *
      * 【为什么不能只锁 system】
      * 后端动手前还会拦「所有软件共用的容器目录本身」和「用户目录本身」——
-     * `C:\Program Files`、`C:\ProgramData`、`C:\Users\Acer` 整块搬走会让
+     * `C:\Program Files`、`C:\ProgramData`、`C:\Users\TestUser` 整块搬走会让
      * 那一层所有程序一起找不到自己。前端只锁 system 的话，用户能把它们勾上、
      * 按下按钮，等几秒才收到失败。「全选」尤其危险，它一次性把这些都选中。
      */

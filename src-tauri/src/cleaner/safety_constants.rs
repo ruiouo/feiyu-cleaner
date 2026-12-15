@@ -360,8 +360,8 @@ mod tests {
         assert!(is_system_protected_path(r"C:\Users").is_some());
         assert!(is_system_protected_path(r"C:\ProgramData").is_some());
         // 整个用户配置目录本身也不能删，但往下一层就是用户自己要清的东西。
-        assert!(is_system_protected_path(r"C:\Users\Acer").is_some());
-        assert!(is_system_protected_path(r"C:\Users\Acer\Downloads\setup.exe").is_none());
+        assert!(is_system_protected_path(r"C:\Users\TestUser").is_some());
+        assert!(is_system_protected_path(r"C:\Users\TestUser\Downloads\setup.exe").is_none());
         // windows 下的清理目标不该被根目录规则连坐。
         assert!(is_system_protected_path(r"C:\Windows\Temp\a.tmp").is_none());
     }

@@ -265,7 +265,7 @@ fn validate_dir_source(source: &Path) -> Result<(), String> {
             ));
         }
     }
-    // 3. 其余全部放行 —— 包括 `C:\Program Files`、`C:\ProgramData`、`C:\Users\Acer`
+    // 3. 其余全部放行 —— 包括 `C:\Program Files`、`C:\ProgramData`、`C:\Users\TestUser`
     //    这些容器本身。搬它们同样走「原位置留联接」那条路，里面的程序按原路径照旧
     //    读得到。用户要的是「什么都能搬」，就把判断交给他。
     Ok(())
@@ -849,8 +849,8 @@ mod tests {
     #[test]
     fn user_container_is_allowed_but_system_is_not() {
         assert!(validate_dir_source(Path::new("C:\\Users")).is_ok());
-        assert!(validate_dir_source(Path::new("C:\\Users\\Acer")).is_ok());
-        assert!(validate_dir_source(Path::new("C:\\Users\\Acer\\Documents\\Foo")).is_ok());
+        assert!(validate_dir_source(Path::new("C:\\Users\\TestUser")).is_ok());
+        assert!(validate_dir_source(Path::new("C:\\Users\\TestUser\\Documents\\Foo")).is_ok());
         // 系统目录仍拒
         assert!(validate_dir_source(Path::new("C:\\Windows")).is_err());
     }
@@ -887,7 +887,7 @@ mod tests {
             let root = format!("C:\\{}", dir);
             assert!(validate_dir_source(Path::new(&root)).is_ok(), "{} 现在应该放行", root);
         }
-        assert!(validate_dir_source(Path::new("C:\\Users\\Acer")).is_ok());
+        assert!(validate_dir_source(Path::new("C:\\Users\\TestUser")).is_ok());
         assert!(validate_dir_source(Path::new("C:\\Program Files\\SomeApp")).is_ok());
     }
 

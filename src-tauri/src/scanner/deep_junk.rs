@@ -2203,88 +2203,88 @@ mod tests {
     #[test]
     fn deep_rules_cover_every_quick_scan_path() {
         const QUICK_SCAN_TARGETS: &[(&str, &str)] = &[
-            ("WindowsTemp", r"C:\Users\Acer\AppData\Local\Temp\a.tmp"),
+            ("WindowsTemp", r"C:\Users\TestUser\AppData\Local\Temp\a.tmp"),
             ("WindowsTemp", r"C:\WINDOWS\Temp\a.tmp"),
             ("SystemCache", r"C:\WINDOWS\Prefetch\APP.PF"),
             (
                 "SystemCache",
-                r"C:\Users\Acer\AppData\Local\Microsoft\Windows\Caches\cversion.ini",
+                r"C:\Users\TestUser\AppData\Local\Microsoft\Windows\Caches\cversion.ini",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\Microsoft\Windows\INetCache\IE\entry.dat",
+                r"C:\Users\TestUser\AppData\Local\Microsoft\Windows\INetCache\IE\entry.dat",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\Google\Chrome\User Data\Default\Cache\data_1",
+                r"C:\Users\TestUser\AppData\Local\Google\Chrome\User Data\Default\Cache\data_1",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\Google\Chrome\User Data\Default\Code Cache\js\index",
+                r"C:\Users\TestUser\AppData\Local\Google\Chrome\User Data\Default\Code Cache\js\index",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\Google\Chrome\User Data\Default\GPUCache\data_0",
+                r"C:\Users\TestUser\AppData\Local\Google\Chrome\User Data\Default\GPUCache\data_0",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\Google\Chrome\User Data\Profile 1\Cache\data_1",
+                r"C:\Users\TestUser\AppData\Local\Google\Chrome\User Data\Profile 1\Cache\data_1",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\Google\Chrome\User Data\ShaderCache\data_0",
+                r"C:\Users\TestUser\AppData\Local\Google\Chrome\User Data\ShaderCache\data_0",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\Microsoft\Edge\User Data\Default\Cache\data_1",
+                r"C:\Users\TestUser\AppData\Local\Microsoft\Edge\User Data\Default\Cache\data_1",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\Mozilla\Firefox\Profiles\abc123.default\cache2\entries\A1B2",
+                r"C:\Users\TestUser\AppData\Local\Mozilla\Firefox\Profiles\abc123.default\cache2\entries\A1B2",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Roaming\Mozilla\Firefox\Profiles\abc123.default\cache2\entries\A1B2",
+                r"C:\Users\TestUser\AppData\Roaming\Mozilla\Firefox\Profiles\abc123.default\cache2\entries\A1B2",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\BraveSoftware\Brave-Browser\User Data\Default\Cache\data_1",
+                r"C:\Users\TestUser\AppData\Local\BraveSoftware\Brave-Browser\User Data\Default\Cache\data_1",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Roaming\Opera Software\Opera Stable\Cache\data_1",
+                r"C:\Users\TestUser\AppData\Roaming\Opera Software\Opera Stable\Cache\data_1",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\Tencent\QQBrowser\User Data\Default\Cache\data_1",
+                r"C:\Users\TestUser\AppData\Local\Tencent\QQBrowser\User Data\Default\Cache\data_1",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\360Chrome\Chrome\User Data\Default\Cache\data_1",
+                r"C:\Users\TestUser\AppData\Local\360Chrome\Chrome\User Data\Default\Cache\data_1",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\Vivaldi\User Data\Default\Cache\data_1",
+                r"C:\Users\TestUser\AppData\Local\Vivaldi\User Data\Default\Cache\data_1",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\Google\Chrome\User Data\Default\Service Worker\CacheStorage\data",
+                r"C:\Users\TestUser\AppData\Local\Google\Chrome\User Data\Default\Service Worker\CacheStorage\data",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\Google\Chrome\User Data\Default\Media Cache\data_0",
+                r"C:\Users\TestUser\AppData\Local\Google\Chrome\User Data\Default\Media Cache\data_0",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Local\Mozilla\Firefox\Profiles\abc.default\startupCache\cache.bin",
+                r"C:\Users\TestUser\AppData\Local\Mozilla\Firefox\Profiles\abc.default\startupCache\cache.bin",
             ),
             (
                 "BrowserCache",
-                r"C:\Users\Acer\AppData\Roaming\Mozilla\Firefox\Profiles\abc.default\Crash Reports\a.dmp",
+                r"C:\Users\TestUser\AppData\Roaming\Mozilla\Firefox\Profiles\abc.default\Crash Reports\a.dmp",
             ),
             (
                 "ThumbnailCache",
-                r"C:\Users\Acer\AppData\Local\Microsoft\Windows\Explorer\iconcache.db",
+                r"C:\Users\TestUser\AppData\Local\Microsoft\Windows\Explorer\iconcache.db",
             ),
             ("MemoryDump", r"C:\WINDOWS\LiveKernelReports\WATCHDOG\report.dmp"),
             ("WindowsTemp", r"C:\WINDOWS\SystemTemp\a.tmp"),
@@ -2317,26 +2317,26 @@ mod tests {
                 r"C:\ProgramData\Microsoft\Windows Defender\Scans\History\Service\entry.bin",
             ),
             ("LogFiles", r"C:\WINDOWS\Logs\setupapi\setupapi.dev.log"),
-            ("LogFiles", r"C:\Users\Acer\AppData\Local\CrashDumps\app.exe.1234.dmp"),
+            ("LogFiles", r"C:\Users\TestUser\AppData\Local\CrashDumps\app.exe.1234.dmp"),
             ("MemoryDump", r"C:\WINDOWS\Minidump\010101-1234-01.dmp"),
             ("MemoryDump", r"C:\WINDOWS\MEMORY.DMP"),
             ("OldWindowsInstallation", r"C:\Windows.old\Windows\System32\old.dll"),
             ("OldWindowsInstallation", r"C:\$Windows.~BT\sources\install.wim"),
             (
                 "AppCache",
-                r"C:\Users\Acer\AppData\Local\Microsoft\Windows\WebCache\V01.log",
+                r"C:\Users\TestUser\AppData\Local\Microsoft\Windows\WebCache\V01.log",
             ),
             (
                 "ThirdPartyAppCache",
-                r"C:\Users\Acer\AppData\Roaming\discord\Cache\data_1",
+                r"C:\Users\TestUser\AppData\Roaming\discord\Cache\data_1",
             ),
             (
                 "ThirdPartyAppCache",
-                r"C:\Users\Acer\AppData\Local\Steam\htmlcache\index.html",
+                r"C:\Users\TestUser\AppData\Local\Steam\htmlcache\index.html",
             ),
             (
                 "ThirdPartyAppCache",
-                r"C:\Users\Acer\AppData\Local\EpicGamesLauncher\Saved\webcache\data",
+                r"C:\Users\TestUser\AppData\Local\EpicGamesLauncher\Saved\webcache\data",
             ),
             (
                 "FontCache",
@@ -2344,7 +2344,7 @@ mod tests {
             ),
             (
                 "WindowsErrorReports",
-                r"C:\Users\Acer\AppData\Local\Microsoft\Windows\WER\ReportQueue\a.wer",
+                r"C:\Users\TestUser\AppData\Local\Microsoft\Windows\WER\ReportQueue\a.wer",
             ),
             (
                 "WindowsErrorReports",
@@ -2356,24 +2356,24 @@ mod tests {
             ),
             (
                 "InstallerTemp",
-                r"C:\Users\Acer\AppData\Local\Downloaded Installations\setup.msi",
+                r"C:\Users\TestUser\AppData\Local\Downloaded Installations\setup.msi",
             ),
             (
                 "ClipboardCache",
-                r"C:\Users\Acer\AppData\Local\Microsoft\Windows\Clipboard\entry.bin",
+                r"C:\Users\TestUser\AppData\Local\Microsoft\Windows\Clipboard\entry.bin",
             ),
             (
                 "ThumbnailCache",
-                r"C:\Users\Acer\AppData\Local\Microsoft\Windows\Explorer\thumbcache_256.db",
+                r"C:\Users\TestUser\AppData\Local\Microsoft\Windows\Explorer\thumbcache_256.db",
             ),
             (
                 "ThumbnailCache",
                 r"C:\Users\other\AppData\Local\Microsoft\Windows\Explorer\iconcache_48.db",
             ),
             ("ShaderCache", r"C:\WINDOWS\System32\d3d_cache\shader.bin"),
-            ("ShaderCache", r"C:\Users\Acer\AppData\Local\D3DSCache\shader.bin"),
-            ("ShaderCache", r"C:\Users\Acer\AppData\Local\NVIDIA\DXCache\shader.bin"),
-            ("ShaderCache", r"C:\Users\Acer\AppData\Local\Intel\ShaderCache\shader.bin"),
+            ("ShaderCache", r"C:\Users\TestUser\AppData\Local\D3DSCache\shader.bin"),
+            ("ShaderCache", r"C:\Users\TestUser\AppData\Local\NVIDIA\DXCache\shader.bin"),
+            ("ShaderCache", r"C:\Users\TestUser\AppData\Local\Intel\ShaderCache\shader.bin"),
         ];
 
         let missing = QUICK_SCAN_TARGETS

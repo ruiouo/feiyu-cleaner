@@ -530,7 +530,7 @@ mod tests {
         assert!(is_vendor_root_dir(Path::new("C:\\OEM")));
         assert!(is_vendor_root_dir(Path::new("C:\\oem")));
         // 用户自己在别处建的 OEM 文件夹要照常扫描。
-        assert!(!is_vendor_root_dir(Path::new("C:\\Users\\Acer\\OEM")));
+        assert!(!is_vendor_root_dir(Path::new("C:\\Users\\TestUser\\OEM")));
         assert!(!is_vendor_root_dir(Path::new("C:\\OEM\\Preload")));
         assert!(!is_vendor_root_dir(Path::new("C:\\Documents")));
     }
@@ -541,8 +541,8 @@ mod tests {
         assert!(is_blocked_path(Path::new("C:\\Users\\Default\\Pictures")));
         assert!(is_blocked_path(Path::new("C:\\Users\\Default")));
         // 真实用户目录必须照常扫描。
-        assert!(!is_blocked_path(Path::new("C:\\Users\\Acer\\Pictures")));
-        assert!(!is_blocked_path(Path::new("C:\\Users\\Acer")));
+        assert!(!is_blocked_path(Path::new("C:\\Users\\TestUser\\Pictures")));
+        assert!(!is_blocked_path(Path::new("C:\\Users\\TestUser")));
     }
 
     /// 分叉并行之后最容易出的错是「漏了」或「算重了」：合并子树时漏掉一棵，
